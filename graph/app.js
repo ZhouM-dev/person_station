@@ -39,6 +39,7 @@ const elements = {
   example: document.querySelector("#exampleBtn"),
   modeButtons: [...document.querySelectorAll("[data-mode]")],
   brushTools: document.querySelector("#brushTools"),
+  deleteTool: document.querySelector("#deleteTool"),
   canvasTool: document.querySelector("#canvasTool"),
   colorPalette: document.querySelector("#colorPalette"),
   colorPaletteToggle: document.querySelector("#colorPaletteToggle"),
@@ -2012,7 +2013,10 @@ function setMode(mode) {
   });
   elements.canvasWrap.classList.toggle("mode-touch", mode === "touch");
   elements.canvasWrap.classList.toggle("mode-draw", mode === "draw");
-  elements.canvasWrap.classList.toggle("mode-delete", mode === "delete");
+  const erasing = mode === "delete" && elements.deleteTool.value === "eraser";
+  elements.canvasWrap.classList.toggle("mode-delete", mode === "delete" && !erasing);
+  elements.canvasWrap.classList.toggle("mode-eraser", erasing);
+  elements.brushTools.classList.toggle("deleting", mode === "delete");
   elements.canvasWrap.classList.toggle("mode-canvas", mode === "canvas");
   elements.canvasWrap.classList.toggle("mode-lasso", mode === "lasso");
   elements.brushTools.classList.toggle("active", mode === "canvas");
@@ -2021,7 +2025,7 @@ function setMode(mode) {
   elements.selection.textContent = mode === "draw"
     ? "绘制模式：点击空白处建点、长按空白连接并拖动调整最近节点、拖动空白处平移；短按节点连线、长按节点移动"
     : mode === "delete"
-      ? "删除模式：点击节点或边删除"
+      ? (erasing ? "橡皮擦 · 拖动擦除沿途笔迹" : "选中删除 · 长按拖动框选节点和笔迹，点击选区删除")
       : mode === "canvas"
         ? "画布模式：左键涂画，中键/右键或 Shift/Alt 拖动平移"
         : mode === "lasso"
@@ -4281,6 +4285,12 @@ function beginDeleteGesture(event, target) {
   state.deleteGestureMoved = false;
   state.deletedStrokeCount = 0;
   elements.canvasWrap.setPointerCapture(event.pointerId);
+  if (elements.deleteTool.value === "eraser") {
+    state.deleteGestureActive = true;
+    state.deleteGestureTarget = { eraserPointerId: event.pointerId };
+    eraseStrokesAlong(event.clientX, event.clientY);
+    return;
+  }
   const hasTarget = Boolean(target.nodeId || target.stroke || target.canvasObject || Number.isInteger(target.edgeIndex));
   elements.selection.textContent = hasTarget
     ? "短按删除该对象 · 长按后拖动可框选节点与笔迹"
@@ -4390,6 +4400,7 @@ function finishDeleteGesture(allowShortClick) {
   state.deletedStrokeCount = 0;
   state.deleteSweepLast = null;
 
+  if (target?.eraserPointerId != null) return;
   if (wasActive) {
     if (allowShortClick) commitDeleteBoxPreview();
     else cancelDeleteBoxPreview();
@@ -5198,6 +5209,11 @@ elements.canvasWrap.addEventListener("pointermove", event => {
   } else if (state.tableSelectionDrag) {
     updateTableSelectionDrag(event);
   } else if ((state.deleteHoldTimer || state.deleteGestureActive) && state.deleteHoldStart) {
+    const eraserPointer = state.deleteGestureTarget?.eraserPointerId;
+    if (eraserPointer != null) {
+      if (event.pointerId === eraserPointer) eraseStrokesAlong(event.clientX, event.clientY);
+      return;
+    }
     state.deleteCurrentPoint = { x: event.clientX, y: event.clientY };
     const movement = Math.hypot(event.clientX - state.deleteHoldStart.x, event.clientY - state.deleteHoldStart.y);
     const deleteMoveThreshold = event.pointerType === "touch"
@@ -5303,6 +5319,11 @@ function endPointer(event) {
   if (state.tableSelectionPending && finishPendingTableSelection(event)) return;
   if (state.tableSelectionDrag) finishTableSelectionDrag(event?.type === "pointerup");
   if (state.deleteHoldTimer || state.deleteGestureActive || state.deleteGestureTarget) {
+    const eraserPointer = state.deleteGestureTarget?.eraserPointerId;
+    if (eraserPointer != null) {
+      if (event.pointerId !== eraserPointer) return;
+      if (event.type === "pointerup") eraseStrokesAlong(event.clientX, event.clientY);
+    }
     finishDeleteGesture(event?.type === "pointerup");
   }
   if (state.painting && state.pendingBrushSnapshot) {
@@ -5497,6 +5518,7 @@ elements.redo.addEventListener("click", redoLastOperation);
 elements.themeToggle.addEventListener("click", () => {
   applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
 });
+elements.deleteTool.addEventListener("change", () => setMode("delete"));
 elements.canvasTool.addEventListener("change", () => {
   elements.colorPalette.classList.remove("open");
   if (elements.canvasTool.value !== "text") {
