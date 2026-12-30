@@ -131,6 +131,14 @@ textarea::placeholder { color: #566278; }
 .toggle-row input:checked + .toggle { background: var(--accent); }
 .toggle-row input:checked + .toggle::after { transform: translateX(15px); }
 .mobile-only-option { display: none; }
+.brush-width-row { padding: 11px 0 3px; }
+.brush-width-row[hidden] { display: none; }
+.brush-width-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.brush-width-heading strong, .brush-width-heading small { display: block; }
+.brush-width-heading strong { font-size: 12px; font-weight: 600; }
+.brush-width-heading small { margin-top: 2px; color: #9aa2b5; font-size: 9px; }
+.brush-width-heading output { flex: 0 0 auto; color: #b7c3d8; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.brush-width-row input[type="range"] { display: block; width: 100%; height: 22px; margin: 6px 0 0; accent-color: var(--accent); cursor: pointer; }
 .tree-tools { margin-top: 10px; padding-top: 15px; border-top: 1px solid var(--line); }
 .tree-tools-heading strong, .tree-tools-heading small { display: block; }
 .tree-tools-heading strong { font-size: 12px; font-weight: 600; }
@@ -202,6 +210,10 @@ kbd { padding: 1px 4px; border: 1px solid #344057; border-bottom-width: 2px; bor
 .more-color-button { grid-column: 1 / -1; position: relative; display: flex; align-items: center; justify-content: center; height: 23px; border: 1px solid #3a465a; border-radius: 5px; background: #182337; color: #aab7ca; font-size: 9px; cursor: pointer; overflow: hidden; }
 .more-color-button:hover { border-color: #67e8b7; color: #b7ffe1; }
 .more-color-button input[type="color"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.saved-colors { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.saved-colors[hidden] { display: none; }
+.saved-colors-label { color: #8794aa; font-size: 9px; font-weight: 650; letter-spacing: .3px; }
+.saved-color-list { display: grid; grid-template-columns: repeat(6, 22px); gap: 6px; align-items: center; }
 .mode-switch .brush-tools button { height: 23px; padding: 0 7px; border: 1px solid #3a465a; background: #182337; color: #98a7bd; }
 .mode-switch .brush-tools button:hover { border-color: #ff5f7e; background: #351d2a; color: #ff8da3; }
 .table-settings { position: absolute; z-index: 5; top: 39px; right: 0; display: none; grid-template-columns: repeat(2, auto); gap: 8px 12px; width: 240px; padding: 11px; border: 1px solid #314058; border-radius: 8px; background: #111a2b; box-shadow: 0 12px 28px rgba(0,0,0,.32); }
@@ -279,6 +291,10 @@ kbd { padding: 1px 4px; border: 1px solid #344057; border-bottom-width: 2px; bor
 .graph-node.box-selected .node-selection-ring { opacity: 1; stroke: #36bd8c; stroke-dasharray: 3 3; }
 .graph-node.box-selected .node-circle { fill: #15382f; stroke: #67e8b7; stroke-width: 3.5; }
 .graph-node.box-selected .node-label { fill: #b7ffe1; }
+.graph-node.delete-box-selected { filter: drop-shadow(0 0 9px rgba(255,79,109,.7)); }
+.graph-node.delete-box-selected .node-selection-ring { opacity: 1; stroke: #ff4f6d; stroke-dasharray: 3 3; }
+.graph-node.delete-box-selected .node-circle { fill: #3a1c23; stroke: #ff4f6d; stroke-width: 3.5; }
+.graph-node.delete-box-selected .node-label { fill: #ffd7de; }
 .mode-draw .graph-node.selected.box-selected { filter: drop-shadow(0 0 10px rgba(255,209,102,.72)); }
 .mode-draw .graph-node.selected.box-selected .node-selection-ring { stroke: #ffd166; stroke-dasharray: 5 4; }
 .mode-draw .graph-node.selected.box-selected .node-circle { fill: #3a321d; stroke: #ffd166; stroke-width: 4; }
@@ -290,11 +306,16 @@ kbd { padding: 1px 4px; border: 1px solid #344057; border-bottom-width: 2px; bor
 .graph-node.long-press-moving .node-label { fill: #b7ffe1; font-size: 13px; }
 .node-label { fill: #7ee8ff; text-anchor: middle; dominant-baseline: middle; font-size: 11px; font-weight: 750; pointer-events: none; }
 .node-weight { paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; stroke-linejoin: round; fill: #5eead4; text-anchor: middle; font-size: 10px; font-weight: 700; pointer-events: none; }
+.draw-link-preview { pointer-events: none; }
+.draw-link-preview-edge { fill: none; stroke: #67e8b7; stroke-width: 2; stroke-dasharray: 7 6; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px rgba(103,232,183,.35)); }
+.draw-link-preview-node { fill: rgba(103,232,183,.12); stroke: #67e8b7; stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.draw-link-preview-label { fill: #b7ffe1; text-anchor: middle; dominant-baseline: middle; font-size: 11px; font-weight: 750; pointer-events: none; }
 @keyframes selected-node-pulse { 0%, 100% { opacity: .7; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.06); } }
 body[data-mobile-standalone="true"] .graph-node.box-selected.mobile-active-selection .node-selection-ring {
   animation: selected-node-pulse 1.15s ease-in-out infinite;
 }
 .canvas-stroke { fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; vector-effect: non-scaling-stroke; }
+.canvas-stroke.brush-stroke { stroke-width: 2.8; }
 .table-draw-preview { pointer-events: none; }
 .table-draw-preview-outline { fill: rgba(45, 212, 255, .10); stroke: #2dd4ff; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 .table-draw-preview-grid line { stroke: #2dd4ff; stroke-width: 1; stroke-dasharray: 2 3; opacity: .6; vector-effect: non-scaling-stroke; }
@@ -317,6 +338,9 @@ body[data-mobile-standalone="true"] .graph-node.box-selected.mobile-active-selec
 .mode-delete .canvas-stroke { pointer-events: stroke; cursor: pointer; }
 .canvas-wrap.stroke-sweep-active { cursor: crosshair; }
 .mode-delete.stroke-sweep-active .canvas-stroke { filter: drop-shadow(0 0 4px rgba(255,79,109,.42)); }
+.delete-box-rect { fill: rgba(255,79,109,.08); stroke: #ff4f6d; stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; vector-effect: non-scaling-stroke; }
+.mode-delete.delete-box-selecting { cursor: crosshair; }
+.canvas-stroke.delete-box-selected { stroke: #ff8a9c; filter: drop-shadow(0 0 5px rgba(255,79,109,.8)); }
 .canvas-text-editor { box-sizing: border-box; width: 100%; height: auto; min-height: 20px; padding: 5px 7px; outline: none; color: inherit; font: 500 16px/1.4 Inter, "Microsoft YaHei", sans-serif; cursor: text; white-space: pre-wrap; overflow: hidden; overflow-wrap: anywhere; word-break: break-word; }
 .canvas-text-editor:empty::before { content: "输入文本"; color: currentColor; opacity: .42; }
 .canvas-text-selection-overlay { pointer-events: none; }
@@ -372,6 +396,8 @@ body[data-mobile-standalone="true"] .canvas-table-editor td { padding: 1px 2px; 
 :root[data-theme="light"] textarea::placeholder { color: #adb6c6; }
 :root[data-theme="light"] .format-hint code { background: #edf0f5; color: #626d82; }
 :root[data-theme="light"] .toggle { background: #d5dae4; }
+:root[data-theme="light"] .brush-width-heading small { color: #7c879b; }
+:root[data-theme="light"] .brush-width-heading output { color: #4d5870; }
 :root[data-theme="light"] .tree-tools-controls button { border-color: #d3cff7; background: #efedff; color: #5144d4; }
 :root[data-theme="light"] .tree-tools-controls button:hover { border-color: #aca4ed; background: #e5e1ff; }
 :root[data-theme="light"] .tree-tools-controls button.active { border-color: #168ab0; background: #e1f7fb; color: #126c88; box-shadow: 0 0 0 2px rgba(22,138,176,.1); }
@@ -400,6 +426,7 @@ body[data-mobile-standalone="true"] .canvas-table-editor td { padding: 1px 2px; 
 :root[data-theme="light"] .mode-switch .brush-tools .color-swatch.active { background: var(--swatch); }
 :root[data-theme="light"] .color-palette-panel { border-color: #d6dce7; background: #fff; box-shadow: 0 12px 28px rgba(35,42,75,.16); }
 :root[data-theme="light"] .more-color-button { border-color: #d6dce7; background: #f7f8fb; color: #68758b; }
+:root[data-theme="light"] .saved-colors-label { color: #68758b; }
 :root[data-theme="light"] .table-settings { border-color: #d9dee8; background: #fff; box-shadow: 0 12px 28px rgba(35,45,75,.14); }
 :root[data-theme="light"] .table-settings label { color: #6f7b8f; }
 :root[data-theme="light"] .table-settings input { border-color: #d6dce7; background: #f8fafc; color: #354057; }
@@ -435,6 +462,14 @@ body[data-mobile-standalone="true"] .canvas-table-editor td { padding: 1px 2px; 
 :root[data-theme="light"] .mode-draw .graph-node.selected.box-selected .node-selection-ring { stroke: #d27a12; stroke-dasharray: 5 4; }
 :root[data-theme="light"] .mode-draw .graph-node.selected.box-selected .node-circle { fill: #fff4d8; stroke: #d27a12; stroke-width: 4; }
 :root[data-theme="light"] .mode-draw .graph-node.selected.box-selected .node-label { fill: #9b5708; font-size: 13px; }
+:root[data-theme="light"] .draw-link-preview-edge { stroke: #0b8a64; filter: drop-shadow(0 0 3px rgba(11,138,100,.25)); }
+:root[data-theme="light"] .draw-link-preview-node { fill: rgba(11,138,100,.08); stroke: #0b8a64; }
+:root[data-theme="light"] .draw-link-preview-label { fill: #0b6b4d; }
+:root[data-theme="light"] .graph-node.delete-box-selected { filter: drop-shadow(0 0 7px rgba(208,74,91,.45)); }
+:root[data-theme="light"] .graph-node.delete-box-selected .node-selection-ring { stroke: #d04a5b; }
+:root[data-theme="light"] .graph-node.delete-box-selected .node-circle { fill: #fff0f2; stroke: #d04a5b; }
+:root[data-theme="light"] .graph-node.delete-box-selected .node-label { fill: #9b2635; }
+:root[data-theme="light"] .canvas-stroke.delete-box-selected { stroke: #d04a5b; filter: drop-shadow(0 0 4px rgba(208,74,91,.55)); }
 :root[data-theme="light"] .node-selection-marquee { fill: rgba(25,145,103,.1); stroke: #199167; }
 :root[data-theme="light"] .lasso-copy-button { fill: #e5fff5; stroke: #199167; }
 :root[data-theme="light"] .lasso-copy-icon { stroke: #08795a; }
@@ -624,6 +659,7 @@ body[data-mobile-standalone="true"] .canvas-table-editor td { padding: 1px 2px; 
   .mode-switch .brush-tools button { height: 32px; font-size: 11px; }
   .color-palette-panel { grid-template-columns: repeat(6, 30px); gap: 7px; }
   .mode-switch .brush-tools .color-swatch { width: 30px; height: 30px; }
+  .saved-color-list { grid-template-columns: repeat(6, 30px); gap: 7px; }
   .table-settings { position: fixed; top: 98px; right: 8px; width: min(260px, calc(100vw - 16px)); }
   .table-settings input { width: 72px; height: 34px; font-size: 12px; }
 
@@ -696,7 +732,6 @@ body[data-mobile-standalone="true"] .shortcut-grid .mobile-only-option { display
         <button type="button" data-quick-action="tool" data-value="line" title="直线"><kbd>L</kbd><small>直线</small></button>
         <button type="button" data-quick-action="tool" data-value="arrow" title="箭头"><kbd>A</kbd><small>箭头</small></button>
         <button type="button" data-quick-action="tool" data-value="text" title="文本"><kbd>T</kbd><small>文本</small></button>
-        <button type="button" data-quick-action="tool" data-value="table" title="表格"><kbd>G</kbd><small>表格</small></button>
         <i aria-hidden="true"></i>
         <button type="button" data-quick-action="undo" title="撤销"><kbd>Z</kbd><small>撤销</small></button>
         <button type="button" data-quick-action="redo" title="恢复"><kbd>Y</kbd><small>恢复</small></button>
@@ -752,6 +787,26 @@ body[data-mobile-standalone="true"] .shortcut-grid .mobile-only-option { display
           <input id="mobilePenOnlyInput" type="checkbox" checked>
           <span class="toggle" aria-hidden="true"></span>
         </label>
+        <div id="brushWidthRow" class="brush-width-row" hidden>
+          <div class="brush-width-heading">
+            <span>
+              <strong>画笔粗细</strong>
+              <small>仅影响之后新画的笔迹</small>
+            </span>
+            <output id="brushWidthValue" for="brushWidth">2.8px</output>
+          </div>
+          <input id="brushWidth" type="range" min="1" max="12" step="0.2" value="2.8" aria-label="画笔粗细（像素）">
+        </div>
+        <div id="textSizeRow" class="brush-width-row" hidden>
+          <div class="brush-width-heading">
+            <span>
+              <strong>文字大小</strong>
+              <small>新文字默认字号，编辑文字时调整即时生效</small>
+            </span>
+            <output id="textSizeValue" for="canvasTextSize">16px</output>
+          </div>
+          <input id="canvasTextSize" type="range" min="8" max="72" step="1" value="16" aria-label="文字大小（像素）">
+        </div>
         <div class="tree-tools">
           <div class="tree-tools-heading">
             <span>
@@ -778,10 +833,9 @@ body[data-mobile-standalone="true"] .shortcut-grid .mobile-only-option { display
           <span class="shortcut-wide"><kbd>Esc</kbd> 退出编辑并返回触摸模式</span>
           <span><kbd>B</kbd> 画笔</span><span><kbd>L</kbd> 直线</span>
           <span><kbd>A</kbd> 箭头</span><span><kbd>T</kbd> 文本</span>
-          <span><kbd>G</kbd> 表格</span><span><kbd>Ctrl Z</kbd> 撤销</span>
+          <span><kbd>Ctrl Z</kbd> 撤销</span>
           <span class="shortcut-wide"><kbd>Ctrl C / V</kbd> 复制 / 粘贴圈选笔迹</span>
           <span class="shortcut-wide mobile-only-option"><kbd>PgDn 按住</kbd> 触控笔临时删除，松开返回</span>
-          <span class="shortcut-wide"><kbd>Ctrl Enter</kbd> 表格递增 / 复制填充</span>
           <span><kbd>Ctrl Y</kbd> 恢复</span><span><kbd>Ctrl + 左键</kbd> 临时箭头</span>
         </div>
         <p>输入数据停止约 0.5 秒后自动绘制</p>
@@ -826,26 +880,29 @@ body[data-mobile-standalone="true"] .shortcut-grid .mobile-only-option { display
               <option value="line">直线 L</option>
               <option value="arrow">箭头 A</option>
               <option value="text">文本 T</option>
-              <option value="table">表格 G</option>
             </select>
             <div id="colorPalette" class="color-palette">
               <button id="colorPaletteToggle" class="color-palette-toggle" type="button" aria-label="选择当前工具颜色" title="选择当前工具颜色">
                 <span aria-hidden="true"></span>
               </button>
-              <div class="color-palette-panel" aria-label="六种基础颜色">
+              <div class="color-palette-panel" aria-label="颜色选择">
                 <button class="color-swatch" type="button" data-color="#ff5f7e" style="--swatch:#ff5f7e" aria-label="红色" title="红色"></button>
                 <button class="color-swatch" type="button" data-color="#2dd4ff" style="--swatch:#2dd4ff" aria-label="蓝色" title="蓝色"></button>
                 <button class="color-swatch" type="button" data-color="#ffd166" style="--swatch:#ffd166" aria-label="黄色" title="黄色"></button>
                 <button class="color-swatch" type="button" data-color="#67e8b7" style="--swatch:#67e8b7" aria-label="绿色" title="绿色"></button>
                 <button class="color-swatch" type="button" data-color="#a78bfa" style="--swatch:#a78bfa" aria-label="紫色" title="紫色"></button>
                 <button class="color-swatch" type="button" data-color="#ff9f43" style="--swatch:#ff9f43" aria-label="橙色" title="橙色"></button>
+                <div id="savedColors" class="saved-colors" hidden>
+                  <span class="saved-colors-label">我的颜色</span>
+                  <div id="savedColorList" class="saved-color-list" role="group" aria-label="我保存的颜色"></div>
+                </div>
                 <label class="more-color-button" title="展开更多颜色">更多
                   <input id="brushColor" type="color" value="#ff5f7e" aria-label="更多颜色">
                 </label>
               </div>
             </div>
             <button id="clearDrawingBtn" type="button" title="单击清除画布内容，双击清除全部" aria-label="单击清除画布内容，双击清除全部">清除</button>
-            <div id="tableSettings" class="table-settings">
+            <div id="tableSettings" class="table-settings" hidden>
               <label>单元格宽 <input id="tableCellWidth" type="number" value="80" min="40" max="240"></label>
               <label>单元格高 <input id="tableCellHeight" type="number" value="40" min="24" max="160"></label>
               <label style="grid-column: 1 / -1">字体大小 <input id="tableFontSize" type="number" value="12" min="8" max="40"></label>
@@ -969,6 +1026,8 @@ const XHTML_NS = "http://www.w3.org/1999/xhtml";
 const TABLE_SELECTION_HOLD_MS = 280;
 const TABLE_SELECTION_MOVE_THRESHOLD = 6;
 const DRAW_NODE_HOLD_MS = 360;
+const DRAW_BLANK_LONG_PRESS_MS = 420;
+const DRAW_BLANK_LINK_DISTANCE_LIMIT = 180;
 const CANVAS_SELECTION_HOLD_MS = 320;
 const CANVAS_SELECTION_MOVE_THRESHOLD = 7;
 const GENERATED_EDGE_DIAMETER_MULTIPLIER = 2.6;
@@ -978,6 +1037,16 @@ const DESKTOP_SETTINGS_KEY = "graph-studio-settings";
 const MOBILE_SETTINGS_KEY = "graph-studio-mobile-settings";
 const MOBILE_WORKSPACE_KEY = "graph-studio-mobile-workspace";
 const MOBILE_THEME_KEY = "graph-studio-mobile-theme";
+const BRUSH_WIDTH_DEFAULT = 2.8;
+const BRUSH_WIDTH_MIN = 1;
+const BRUSH_WIDTH_MAX = 12;
+const BRUSH_WIDTH_STEP = .2;
+const BASE_COLOR_SWATCHES = ["#ff5f7e", "#2dd4ff", "#ffd166", "#67e8b7", "#a78bfa", "#ff9f43"];
+const MAX_SAVED_COLORS = 12;
+const CANVAS_TEXT_SIZE_DEFAULT = 16;
+const CANVAS_TEXT_SIZE_MIN = 8;
+const CANVAS_TEXT_SIZE_MAX = 72;
+const CANVAS_TEXT_SIZE_STEP = 1;
 
 const elements = {
   appShell: document.querySelector(".app-shell"),
@@ -997,7 +1066,15 @@ const elements = {
   colorPalette: document.querySelector("#colorPalette"),
   colorPaletteToggle: document.querySelector("#colorPaletteToggle"),
   colorSwatches: [...document.querySelectorAll(".color-swatch")],
+  savedColors: document.querySelector("#savedColors"),
+  savedColorList: document.querySelector("#savedColorList"),
   brushColor: document.querySelector("#brushColor"),
+  brushWidth: document.querySelector("#brushWidth"),
+  brushWidthValue: document.querySelector("#brushWidthValue"),
+  brushWidthRow: document.querySelector("#brushWidthRow"),
+  textSizeRow: document.querySelector("#textSizeRow"),
+  textSize: document.querySelector("#canvasTextSize"),
+  textSizeValue: document.querySelector("#textSizeValue"),
   clearDrawing: document.querySelector("#clearDrawingBtn"),
   tableSettings: document.querySelector("#tableSettings"),
   tableCellWidth: document.querySelector("#tableCellWidth"),
@@ -1058,10 +1135,14 @@ const state = {
     arrow: "#ffd166",
     text: "#67e8b7"
   },
+  savedColors: [],
+  activeTextEditor: null,
+  textSizeEditSnapshot: null,
   edgeStart: null,
   painting: false,
   currentStroke: null,
   currentStrokePath: "",
+  brushPoints: null,
   drawingStart: null,
   drawingMoved: false,
   pendingTextObject: null,
@@ -1116,6 +1197,8 @@ const state = {
   deleteGestureSnapshot: null,
   deletedStrokeCount: 0,
   deleteSweepLast: null,
+  deleteBoxSelection: null,
+  deleteBoxPreview: null,
   scale: 1,
   offsetX: 0,
   offsetY: 0,
@@ -1786,6 +1869,7 @@ function commitContentEditSession(keepOpen = false) {
 
 function cancelPointerInteraction(revert = true) {
   cancelLassoPointerInteraction(revert);
+  clearDeleteBoxSelection();
   state.edgeSelectionPending = null;
   state.mobileNodeSelectionPending = null;
   if (state.drawNodeHold) {
@@ -1793,7 +1877,7 @@ function cancelPointerInteraction(revert = true) {
     state.drawNodeHold.element?.classList.remove("long-press-moving");
     state.drawNodeHold = null;
   }
-  state.drawCanvasPending = null;
+  cancelDrawCanvasPending();
   if (state.canvasSelectionPending) {
     clearTimeout(state.canvasSelectionPending.timer);
     state.canvasSelectionPending = null;
@@ -1849,6 +1933,7 @@ function cancelPointerInteraction(revert = true) {
   state.painting = false;
   state.currentStroke = null;
   state.currentStrokePath = "";
+  state.brushPoints = null;
   state.drawingStart = null;
   state.drawingMoved = false;
   state.pendingBrushSnapshot = null;
@@ -1915,11 +2000,14 @@ function restoreSnapshot(snapshot, message) {
   state.lastDrawNodeTap = null;
   state.painting = false;
   state.currentStroke = null;
+  state.brushPoints = null;
   state.pendingTextObject = null;
   state.pendingTextSnapshot = null;
   state.pendingTableObject = null;
   state.pendingTableSnapshot = null;
   state.contentEditSession = null;
+  state.activeTextEditor = null;
+  state.textSizeEditSnapshot = null;
   clearTextObjectSelection();
   clearLassoSelection();
   state.pendingBrushSnapshot = null;
@@ -2719,19 +2807,19 @@ function setMode(mode) {
   state.edgeStart = null;
   state.lastDrawNodeTap = null;
   state.nodeRelabelInput = null;
-  const preserveMobileSelection = document.body.dataset.mobileStandalone === "true";
-  if (mode !== "touch" && !preserveMobileSelection) {
-    clearBoxSelection();
-    clearEdgeSelection();
-  }
   if (mode !== "touch") clearTextObjectSelection();
   if (mode !== "lasso") clearLassoSelection();
   state.painting = false;
   state.currentStroke = null;
+  state.brushPoints = null;
+  if (mode !== "canvas") {
+    state.activeTextEditor = null;
+    state.textSizeEditSnapshot = null;
+  }
   if (mode === "canvas" && document.activeElement?.closest?.(".graph-node")) {
     document.activeElement.blur?.();
   }
-  document.querySelectorAll(".graph-node.selected").forEach(node => node.classList.remove("selected"));
+  syncTouchSelectionClasses();
   elements.drawing.querySelectorAll("td.cell-selected, td.cell-anchor")
     .forEach(cell => cell.classList.remove("cell-selected", "cell-anchor"));
   elements.modeButtons.forEach(button => {
@@ -2751,7 +2839,7 @@ function setMode(mode) {
   if (mode !== "canvas") elements.colorPalette.classList.remove("open");
   updateCanvasToolUI();
   elements.selection.textContent = mode === "draw"
-    ? "绘制模式：点击空白处建点、拖动空白处平移；短按节点连线、长按节点移动"
+    ? "绘制模式：点击空白处建点、长按空白连接并拖动调整最近节点、拖动空白处平移；短按节点连线、长按节点移动"
     : mode === "delete"
       ? "删除模式：点击节点或边删除"
       : mode === "canvas"
@@ -2763,6 +2851,10 @@ function setMode(mode) {
           : "触摸模式：单击边可多选，Ctrl/Command + 单击节点多选";
   if (mobilePenOnlyEnabled()) {
     elements.selection.textContent += " · 触控笔操作，手指仅导航";
+  }
+  const keptSelection = touchSelectionCounts();
+  if (keptSelection.nodes || keptSelection.edges) {
+    elements.selection.textContent += ` · 已保留选择：${keptSelection.nodes} 个节点 · ${keptSelection.edges} 条边`;
   }
   updateEmptyState();
   saveSettings();
@@ -2781,9 +2873,61 @@ function syncActiveToolColorUI() {
   elements.brushColor.value = color;
   elements.colorPalette.style.setProperty("--active-tool-color", color);
   elements.colorPaletteToggle.setAttribute("title", `${key === "brush" ? "画笔" : key === "line" ? "直线" : key === "arrow" ? "箭头" : "文本"}颜色：${color}`);
-  elements.colorSwatches.forEach(swatch => {
+  elements.colorPalette.querySelectorAll(".color-swatch").forEach(swatch => {
     swatch.classList.toggle("active", swatch.dataset.color.toLowerCase() === color.toLowerCase());
   });
+}
+
+function normalizeHexColor(color) {
+  return /^#[0-9a-f]{6}$/i.test(color || "") ? color.toLowerCase() : null;
+}
+
+function renderSavedColors() {
+  if (!elements.savedColorList || !elements.savedColors) return;
+  elements.savedColorList.replaceChildren();
+  state.savedColors.forEach(color => {
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.className = "color-swatch saved-color-swatch";
+    swatch.dataset.color = color;
+    swatch.style.setProperty("--swatch", color);
+    swatch.setAttribute("aria-label", `自定义颜色 ${color}`);
+    swatch.setAttribute("title", `自定义颜色 ${color}`);
+    swatch.addEventListener("click", event => {
+      event.stopPropagation();
+      setActiveToolColor(color);
+      elements.colorPalette.classList.remove("open");
+    });
+    elements.savedColorList.append(swatch);
+  });
+  elements.savedColors.hidden = state.savedColors.length === 0;
+  syncActiveToolColorUI();
+}
+
+function rememberSavedColor(color, persist = true) {
+  const normalized = normalizeHexColor(color);
+  if (!normalized || BASE_COLOR_SWATCHES.includes(normalized)) return false;
+  const next = [normalized, ...state.savedColors.filter(existing => existing !== normalized)]
+    .slice(0, MAX_SAVED_COLORS);
+  const changed = next.length !== state.savedColors.length
+    || next.some((value, index) => value !== state.savedColors[index]);
+  state.savedColors = next;
+  renderSavedColors();
+  if (persist && changed) saveSettings();
+  return changed;
+}
+
+function collectSavedColors(source) {
+  const colors = [];
+  if (!Array.isArray(source)) return colors;
+  source.forEach(color => {
+    const normalized = normalizeHexColor(color);
+    if (normalized && !BASE_COLOR_SWATCHES.includes(normalized)
+      && !colors.includes(normalized) && colors.length < MAX_SAVED_COLORS) {
+      colors.push(normalized);
+    }
+  });
+  return colors;
 }
 
 function setActiveToolColor(color, persist = true) {
@@ -2796,6 +2940,8 @@ function setActiveToolColor(color, persist = true) {
 function updateCanvasToolUI() {
   const inCanvasMode = state.mode === "canvas";
   syncActiveToolColorUI();
+  elements.brushWidthRow.hidden = !(inCanvasMode && elements.canvasTool.value === "brush");
+  elements.textSizeRow.hidden = !(inCanvasMode && elements.canvasTool.value === "text");
   elements.tableSettings.classList.toggle("active", inCanvasMode && elements.canvasTool.value === "table");
   document.querySelectorAll('.collapsed-shortcuts [data-quick-action="tool"]').forEach(button => {
     button.classList.toggle("active", inCanvasMode && button.dataset.value === elements.canvasTool.value);
@@ -2806,6 +2952,78 @@ function updateCanvasToolUI() {
   elements.selection.textContent = `画布模式 · ${toolNames[elements.canvasTool.value] || "画笔"}${tableHint}${
     mobilePenOnlyEnabled() ? " · 触控笔操作，手指仅导航" : ""
   }`;
+}
+
+function clampBrushWidth(value) {
+  const parsed = Number.parseFloat(value);
+  if (!Number.isFinite(parsed)) return BRUSH_WIDTH_DEFAULT;
+  const bounded = Math.max(BRUSH_WIDTH_MIN, Math.min(BRUSH_WIDTH_MAX, parsed));
+  const stepped = BRUSH_WIDTH_MIN + Math.round((bounded - BRUSH_WIDTH_MIN) / BRUSH_WIDTH_STEP) * BRUSH_WIDTH_STEP;
+  return Math.round(stepped * 10) / 10;
+}
+
+function currentBrushWidth() {
+  return clampBrushWidth(elements.brushWidth.value);
+}
+
+function syncBrushWidthUI(persist = false) {
+  const width = currentBrushWidth();
+  elements.brushWidth.value = String(width);
+  elements.brushWidthValue.textContent = `${width.toFixed(1)}px`;
+  elements.brushWidth.setAttribute("aria-valuetext", `${width.toFixed(1)} 像素`);
+  if (persist) saveSettings();
+  return width;
+}
+
+function clampCanvasTextSize(value) {
+  const parsed = Number.parseFloat(value);
+  if (!Number.isFinite(parsed)) return CANVAS_TEXT_SIZE_DEFAULT;
+  const bounded = Math.max(CANVAS_TEXT_SIZE_MIN, Math.min(CANVAS_TEXT_SIZE_MAX, parsed));
+  const stepped = CANVAS_TEXT_SIZE_MIN
+    + Math.round((bounded - CANVAS_TEXT_SIZE_MIN) / CANVAS_TEXT_SIZE_STEP) * CANVAS_TEXT_SIZE_STEP;
+  return Math.round(stepped * 100) / 100;
+}
+
+function currentCanvasTextSize() {
+  return clampCanvasTextSize(elements.textSize.value);
+}
+
+function syncTextSizeUI(persist = false) {
+  const size = currentCanvasTextSize();
+  elements.textSize.value = String(size);
+  elements.textSizeValue.textContent = `${Math.round(size)}px`;
+  elements.textSize.setAttribute("aria-valuetext", `${Math.round(size)} 像素`);
+  if (persist) saveSettings();
+  return size;
+}
+
+function applyTextSizeToActiveEditor() {
+  const editor = state.activeTextEditor;
+  if (!editor?.isConnected) return false;
+  const size = currentCanvasTextSize();
+  if (editor.style.fontSize === `${size}px`) return false;
+  const textObject = editor.closest(".canvas-editable-object");
+  if (textObject && textObject !== state.pendingTextObject && !state.textSizeEditSnapshot) {
+    state.textSizeEditSnapshot = captureSnapshot();
+  }
+  editor.style.fontSize = `${size}px`;
+  resizeCanvasTextEditor(editor);
+  return true;
+}
+
+function touchSelectionCounts() {
+  const nodeIds = new Set(state.boxSelectedNodeIds);
+  if (state.selectedNode !== null) nodeIds.add(state.selectedNode);
+  return { nodes: nodeIds.size, edges: state.selectedEdges.size };
+}
+
+function syncTouchSelectionClasses() {
+  elements.nodes.querySelectorAll(".graph-node.selected").forEach(node => node.classList.remove("selected"));
+  if (state.selectedNode !== null) {
+    elements.nodes.querySelector(`[data-node-id="${CSS.escape(state.selectedNode)}"]`)?.classList.add("selected");
+  }
+  applyBoxSelectionClasses(state.boxSelectedNodeIds);
+  applyEdgeSelectionClasses();
 }
 
 function applyBoxSelectionClasses(selectedIds) {
@@ -2826,20 +3044,25 @@ function clearBoxSelection() {
   applyBoxSelectionClasses(state.boxSelectedNodeIds);
 }
 
-function cancelMobileNodeSelection() {
-  if (!mobileStandalone()) return false;
+function clearTouchSelection(announce = true) {
   const selectedElements = [...elements.nodes.querySelectorAll(".graph-node.selected")];
   const hadSelection = state.boxSelectedNodeIds.size > 0
     || state.selectedNode !== null
+    || state.selectedEdges.size > 0
     || state.edgeStart !== null
+    || state.edgeSelectionPending !== null
     || selectedElements.length > 0;
+  state.edgeStart = null;
+  state.edgeSelectionPending = null;
+  state.mobileNodeSelectionPending = null;
   if (!hadSelection) return false;
   clearBoxSelection();
   selectedElements.forEach(node => node.classList.remove("selected"));
   state.selectedNode = null;
-  state.edgeStart = null;
   state.lastDrawNodeTap = null;
-  elements.selection.textContent = "已取消所有节点选择";
+  state.lastTouchNodeTap = null;
+  clearEdgeSelection();
+  if (announce) elements.selection.textContent = "已取消所有节点和边的选择";
   return true;
 }
 
@@ -3064,12 +3287,8 @@ function finishCanvasSelectionInteraction(event) {
   if (pending && pending.pointerId === event.pointerId) {
     clearTimeout(pending.timer);
     state.canvasSelectionPending = null;
-    if (event.type === "pointerup" && document.body.dataset.mobileStandalone !== "true") {
-      clearBoxSelection();
-      elements.selection.textContent = "未选择节点";
-    } else if (event.type === "pointerup") {
-      const nodeCount = state.boxSelectedNodeIds.size;
-      const edgeCount = state.selectedEdges.size;
+    if (event.type === "pointerup") {
+      const { nodes: nodeCount, edges: edgeCount } = touchSelectionCounts();
       elements.selection.textContent = nodeCount || edgeCount
         ? `已保留选择 · ${nodeCount} 个节点 · ${edgeCount} 条边`
         : "未选择节点或边";
@@ -3381,6 +3600,38 @@ function duplicateLassoSelection() {
   return pasteLassoSelection();
 }
 
+function buildSmoothBrushPath(points) {
+  if (!points.length) return "";
+  const format = value => String(Math.round(value * 100) / 100);
+  if (points.length === 1) return `M ${format(points[0].x)} ${format(points[0].y)}`;
+  let path = `M ${format(points[0].x)} ${format(points[0].y)}`;
+  for (let index = 1; index < points.length - 1; index++) {
+    const control = points[index];
+    const next = points[index + 1];
+    path += ` Q ${format(control.x)} ${format(control.y)}`
+      + ` ${format((control.x + next.x) / 2)} ${format((control.y + next.y) / 2)}`;
+  }
+  const last = points[points.length - 1];
+  path += ` L ${format(last.x)} ${format(last.y)}`;
+  return path;
+}
+
+function continueBrushStroke(event) {
+  if (!state.brushPoints || !state.currentStroke) return;
+  const coalesced = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
+  const samples = coalesced.length ? coalesced : [event];
+  const minimumDistance = .8 / Math.max(state.scale, .25);
+  for (const sample of samples) {
+    const point = toGraphPoint(sample);
+    const last = state.brushPoints[state.brushPoints.length - 1];
+    if (Math.hypot(point.x - last.x, point.y - last.y) < minimumDistance) continue;
+    state.brushPoints.push({ x: point.x, y: point.y });
+  }
+  if (state.brushPoints.length > 1) {
+    state.currentStroke.setAttribute("d", buildSmoothBrushPath(state.brushPoints));
+  }
+}
+
 function beginCanvasAction(event, toolOverride = null) {
   const tool = toolOverride || elements.canvasTool.value;
   const point = toGraphPoint(event);
@@ -3419,11 +3670,13 @@ function beginCanvasAction(event, toolOverride = null) {
     state.currentStrokePath = "arrow";
   } else {
     shape = svgElement("path", {
-      class: "canvas-stroke",
+      class: "canvas-stroke brush-stroke",
       stroke: elements.brushColor.value,
       d: `M ${point.x} ${point.y}`
     });
-    state.currentStrokePath = `M ${point.x} ${point.y}`;
+    shape.style.strokeWidth = `${currentBrushWidth()}px`;
+    state.currentStrokePath = "brush";
+    state.brushPoints = [{ x: point.x, y: point.y }];
   }
   elements.drawing.append(shape);
   invalidateDrawingMarkup();
@@ -3472,6 +3725,8 @@ function continueCanvasAction(event) {
     const rightX = point.x - Math.cos(angle + Math.PI / 6) * headLength;
     const rightY = point.y - Math.sin(angle + Math.PI / 6) * headLength;
     state.currentStroke.setAttribute("d", `M ${state.drawingStart.x} ${state.drawingStart.y} L ${point.x} ${point.y} M ${leftX} ${leftY} L ${point.x} ${point.y} L ${rightX} ${rightY}`);
+  } else if (state.currentStrokePath === "brush") {
+    continueBrushStroke(event);
   } else {
     state.currentStrokePath += ` L ${point.x} ${point.y}`;
     state.currentStroke.setAttribute("d", state.currentStrokePath);
@@ -3488,9 +3743,12 @@ function insertTextAt(point) {
   editor.className = "canvas-text-editor";
   editor.setAttribute("contenteditable", "true");
   editor.style.color = elements.brushColor.value;
+  editor.style.fontSize = `${currentCanvasTextSize()}px`;
   foreignObject.append(editor);
   elements.drawing.append(foreignObject);
   invalidateDrawingMarkup();
+  state.activeTextEditor = editor;
+  state.textSizeEditSnapshot = null;
   state.pendingTextObject = foreignObject;
   state.pendingTextSnapshot = insertionSnapshot;
   updateEmptyState();
@@ -4026,10 +4284,13 @@ function nextNodeId() {
   return String(candidate);
 }
 
-function addNodeAt(point) {
-  const autoTree = state.treeAutoArrange && isForestGraph(state.graph);
-  const previousCenter = autoTree ? graphCenter(state.graph) : null;
+function addNodeAt(point, options = {}) {
+  const manualLink = Boolean(options.fromLongPress);
+  const autoTree = !manualLink && state.treeAutoArrange && isForestGraph(state.graph);
+  const willAutoArrange = state.treeAutoArrange && isForestGraph(state.graph);
+  const previousCenter = willAutoArrange ? graphCenter(state.graph) : null;
   const existingNodes = [...(state.graph?.nodes ?? [])];
+  const connectTo = options.connectTo && existingNodes.includes(options.connectTo) ? options.connectTo : null;
   pushUndoSnapshot();
   if (!state.graph) state.graph = { nodes: [], edges: [] };
   const label = nextNodeId();
@@ -4037,6 +4298,24 @@ function addNodeAt(point) {
   const weightedNodes = existingNodes.some(node => node.weight !== null && node.weight !== undefined);
   const nodeWeight = weightedNodes ? String(randomInteger(1, 10)) : null;
   state.graph.nodes.push({ id, label, x: point.x, y: point.y, weight: nodeWeight });
+  if (connectTo) {
+    const weightedTree = state.graph.edges.some(edge => edge.weight !== null && edge.weight !== undefined);
+    const weight = weightedTree ? String(randomInteger(1, 10)) : null;
+    state.graph.edges.push({ source: connectTo.id, target: id, weight });
+    const note = [nodeWeight !== null ? `点权 ${nodeWeight}` : null, weight !== null ? `边权 ${weight}` : null].filter(Boolean).join(" · ");
+    commitGraphEdit(
+      `已创建节点 ${label}，并连接到最近节点 ${connectTo.label}${note ? ` · ${note}` : ""}`,
+      { treeCenter: previousCenter }
+    );
+    return;
+  }
+  if (manualLink) {
+    commitGraphEdit(
+      `已创建节点 ${label}${nodeWeight !== null ? ` · 点权 ${nodeWeight}` : ""} · 附近没有距离限制内的节点，未创建连线`,
+      { treeCenter: previousCenter }
+    );
+    return;
+  }
   if (autoTree && existingNodes.length) {
     const aboveNodes = existingNodes.filter(node => node.y < point.y);
     const candidates = aboveNodes.length ? aboveNodes : existingNodes;
@@ -4210,36 +4489,130 @@ function finishDrawNodeHold(event) {
   if (event.type === "pointerup" && !hold.movedBeforeActivation) {
     handleDrawNodeTap(hold.node.id);
   } else {
-    elements.selection.textContent = "绘制模式：短按节点连线，长按节点移动";
+    elements.selection.textContent = "绘制模式：短按节点连线，长按节点移动；点击空白建点，长按空白连接并拖动调整最近节点";
   }
   state.draggingNodeElement?.classList.remove("long-press-moving");
   return true;
 }
 
+function cancelDrawCanvasPending(pending = state.drawCanvasPending) {
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pending.timer = null;
+  pending.preview?.remove();
+  pending.preview = null;
+  if (state.drawCanvasPending === pending) state.drawCanvasPending = null;
+}
+
+function nearestNodeForPoint(point) {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const node of state.graph?.nodes ?? []) {
+    const distance = Math.hypot(node.x - point.x, node.y - point.y);
+    if (distance < nearestDistance) {
+      nearest = node;
+      nearestDistance = distance;
+    }
+  }
+  return nearest && nearestDistance <= DRAW_BLANK_LINK_DISTANCE_LIMIT
+    ? { node: nearest, distance: nearestDistance }
+    : null;
+}
+
+function renderDrawLinkPreview(pending) {
+  pending.preview?.remove();
+  const point = pending.previewPoint || pending.startPoint;
+  const label = pending.previewLabel;
+  const radius = nodeRadius(label);
+  const preview = svgElement("g", { class: "draw-link-preview", "aria-hidden": "true" });
+  if (pending.nearest) {
+    preview.append(svgElement("line", {
+      class: "draw-link-preview-edge",
+      x1: pending.nearest.x,
+      y1: pending.nearest.y,
+      x2: point.x,
+      y2: point.y
+    }));
+  }
+  preview.append(svgElement("circle", {
+    class: "draw-link-preview-node",
+    cx: point.x,
+    cy: point.y,
+    r: radius
+  }));
+  preview.append(svgElement("text", {
+    class: "draw-link-preview-label",
+    x: point.x,
+    y: point.y
+  }, label));
+  elements.viewport.append(preview);
+  pending.preview = preview;
+}
+
+function drawLinkPreviewStatus(pending) {
+  return pending.nearest
+    ? `长按空白：将创建节点 ${pending.previewLabel}，并连接到最近节点 ${pending.nearest.label}（距离 ${Math.round(pending.nearestDistance)}），拖动可调整位置，松开确认`
+    : `长按空白：将创建节点 ${pending.previewLabel}，附近没有距离限制内的可连接节点，拖动可调整位置，松开确认`;
+}
+
+function refreshDrawLinkPreview(pending) {
+  const match = nearestNodeForPoint(pending.previewPoint || pending.startPoint);
+  pending.nearest = match?.node ?? null;
+  pending.nearestDistance = match?.distance ?? null;
+  renderDrawLinkPreview(pending);
+  elements.selection.textContent = drawLinkPreviewStatus(pending);
+}
+
+function activateDrawCanvasLongPress(pending) {
+  if (state.drawCanvasPending !== pending || pending.activated) return;
+  pending.timer = null;
+  pending.activated = true;
+  state.lastDrawNodeTap = null;
+  pending.previewPoint = pending.startPoint;
+  pending.previewLabel = nextNodeId();
+  refreshDrawLinkPreview(pending);
+}
+
 function beginDrawCanvasInteraction(event) {
+  cancelDrawCanvasPending();
   state.lastDrawNodeTap = null;
   event.preventDefault();
   elements.canvasWrap.setPointerCapture(event.pointerId);
-  state.drawCanvasPending = {
+  const pending = {
     pointerId: event.pointerId,
     startClientX: event.clientX,
     startClientY: event.clientY,
     startPoint: toGraphPoint(event),
     startOffsetX: state.offsetX,
     startOffsetY: state.offsetY,
-    pointerType: event.pointerType
+    pointerType: event.pointerType,
+    activated: false,
+    preview: null,
+    previewPoint: null,
+    previewLabel: null,
+    nearest: null,
+    nearestDistance: null,
+    timer: null
   };
-  elements.selection.textContent = "点击空白处创建节点，直接拖动可平移视图";
+  pending.timer = window.setTimeout(() => activateDrawCanvasLongPress(pending), DRAW_BLANK_LONG_PRESS_MS);
+  state.drawCanvasPending = pending;
+  elements.selection.textContent = "点击空白处创建节点，长按空白处连接最近节点并拖动调整，直接拖动可平移视图";
 }
 
 function updateDrawCanvasInteraction(event) {
   const pending = state.drawCanvasPending;
   if (!pending || pending.pointerId !== event.pointerId) return false;
+  if (pending.activated) {
+    event.preventDefault();
+    pending.previewPoint = toGraphPoint(event);
+    refreshDrawLinkPreview(pending);
+    return true;
+  }
   const movement = Math.hypot(event.clientX - pending.startClientX, event.clientY - pending.startClientY);
   const threshold = pending.pointerType === "touch" ? 10 : pending.pointerType === "pen" ? 7 : 4;
   if (movement <= threshold) return true;
   event.preventDefault();
-  state.drawCanvasPending = null;
+  cancelDrawCanvasPending(pending);
   state.panning = true;
   state.pointerStart = {
     x: pending.startClientX - pending.startOffsetX,
@@ -4256,8 +4629,22 @@ function updateDrawCanvasInteraction(event) {
 function finishDrawCanvasInteraction(event) {
   const pending = state.drawCanvasPending;
   if (!pending || pending.pointerId !== event.pointerId) return false;
+  clearTimeout(pending.timer);
+  pending.timer = null;
+  pending.preview?.remove();
+  pending.preview = null;
   state.drawCanvasPending = null;
-  if (event.type === "pointerup") addNodeAt(pending.startPoint);
+  if (event.type === "pointerup") {
+    if (pending.activated) {
+      const finalPoint = Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
+        ? toGraphPoint(event)
+        : pending.previewPoint || pending.startPoint;
+      const match = nearestNodeForPoint(finalPoint);
+      addNodeAt(finalPoint, { fromLongPress: true, connectTo: match?.node ?? null });
+    } else {
+      addNodeAt(pending.startPoint);
+    }
+  }
   return true;
 }
 
@@ -4266,6 +4653,7 @@ function deleteNode(nodeId) {
   const deletedLabel = nodeLabelOf(nodeId);
   pushUndoSnapshot();
   state.boxSelectedNodeIds.delete(nodeId);
+  if (state.selectedNode === nodeId) state.selectedNode = null;
   if (state.mobileAnimatedSelectedNodeId === nodeId) state.mobileAnimatedSelectedNodeId = null;
   state.graph.nodes = state.graph.nodes.filter(node => node.id !== nodeId);
   state.graph.edges = state.graph.edges.filter(edge => edge.source !== nodeId && edge.target !== nodeId);
@@ -4541,16 +4929,147 @@ function relabelSelectedNodeFromInput(rawInput) {
   return true;
 }
 
+function pointInDeleteBox(point, bounds) {
+  return Boolean(bounds)
+    && point.x >= bounds.minX && point.x <= bounds.maxX
+    && point.y >= bounds.minY && point.y <= bounds.maxY;
+}
+
+function deleteBoxBounds(startPoint, endPoint) {
+  return {
+    minX: Math.min(startPoint.x, endPoint.x),
+    minY: Math.min(startPoint.y, endPoint.y),
+    maxX: Math.max(startPoint.x, endPoint.x),
+    maxY: Math.max(startPoint.y, endPoint.y)
+  };
+}
+
+function setDeleteBoxRect(rect, bounds) {
+  rect.setAttribute("x", bounds.minX);
+  rect.setAttribute("y", bounds.minY);
+  rect.setAttribute("width", Math.max(0, bounds.maxX - bounds.minX));
+  rect.setAttribute("height", Math.max(0, bounds.maxY - bounds.minY));
+}
+
+function collectDeleteBoxItems(bounds) {
+  const nodeIds = new Set();
+  (state.graph?.nodes ?? []).forEach(node => {
+    if (node.x >= bounds.minX && node.x <= bounds.maxX && node.y >= bounds.minY && node.y <= bounds.maxY) {
+      nodeIds.add(node.id);
+    }
+  });
+  const strokes = [...elements.drawing.querySelectorAll(".canvas-stroke")].filter(stroke => {
+    if (!stroke.isConnected) return false;
+    return sampleStrokePoints(stroke).some(point =>
+      point.x >= bounds.minX && point.x <= bounds.maxX
+      && point.y >= bounds.minY && point.y <= bounds.maxY);
+  });
+  return { nodeIds, strokes };
+}
+
+function clearDeleteBoxHighlight() {
+  elements.nodes.querySelectorAll(".graph-node.delete-box-selected")
+    .forEach(element => element.classList.remove("delete-box-selected"));
+  elements.drawing.querySelectorAll(".canvas-stroke.delete-box-selected")
+    .forEach(element => element.classList.remove("delete-box-selected"));
+}
+
+function applyDeleteBoxHighlight(nodeIds, strokes) {
+  // 先缓存干净的绘图 markup，避免选中高亮 class 混入后续撤销快照。
+  getDrawingMarkup();
+  clearDeleteBoxHighlight();
+  nodeIds.forEach(nodeId => {
+    elements.nodes.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)?.classList.add("delete-box-selected");
+  });
+  strokes.forEach(stroke => stroke.classList.add("delete-box-selected"));
+}
+
+function updateDeleteBoxPreview(clientX, clientY) {
+  const preview = state.deleteBoxPreview;
+  if (!preview) return;
+  const endPoint = toGraphPoint({ clientX, clientY });
+  const bounds = deleteBoxBounds(preview.startPoint, endPoint);
+  setDeleteBoxRect(preview.rect, bounds);
+  const items = collectDeleteBoxItems(bounds);
+  preview.bounds = bounds;
+  preview.nodeIds = items.nodeIds;
+  preview.strokes = items.strokes;
+  applyDeleteBoxHighlight(items.nodeIds, items.strokes);
+}
+
+function clearDeleteBoxSelection() {
+  const selection = state.deleteBoxSelection;
+  if (!selection) return false;
+  selection.rect?.remove();
+  clearDeleteBoxHighlight();
+  state.deleteBoxSelection = null;
+  return true;
+}
+
+function cancelDeleteBoxPreview() {
+  const preview = state.deleteBoxPreview;
+  if (!preview) return false;
+  preview.rect?.remove();
+  clearDeleteBoxHighlight();
+  state.deleteBoxPreview = null;
+  return true;
+}
+
+function commitDeleteBoxPreview() {
+  const preview = state.deleteBoxPreview;
+  if (!preview) return false;
+  state.deleteBoxPreview = null;
+  if (!preview.nodeIds.size && !preview.strokes.length) {
+    preview.rect?.remove();
+    clearDeleteBoxHighlight();
+    elements.selection.textContent = "选中区域内没有节点或笔迹";
+    return false;
+  }
+  state.deleteBoxSelection = preview;
+  elements.selection.textContent = `已选中 ${preview.nodeIds.size} 个节点、${preview.strokes.length} 条笔迹 · 再次点击选中区域一次性删除`;
+  return true;
+}
+
+function deleteDeleteBoxSelection() {
+  const selection = state.deleteBoxSelection;
+  if (!selection) return false;
+  const nodeIds = new Set(selection.nodeIds);
+  const strokes = selection.strokes.filter(stroke => stroke.isConnected);
+  clearDeleteBoxSelection();
+  if (!nodeIds.size && !strokes.length) {
+    elements.selection.textContent = "选中区域内没有可删除的内容";
+    return false;
+  }
+  pushUndoSnapshot();
+  if (nodeIds.size && state.graph) {
+    state.graph.nodes = state.graph.nodes.filter(node => !nodeIds.has(node.id));
+    state.graph.edges = state.graph.edges.filter(edge => !nodeIds.has(edge.source) && !nodeIds.has(edge.target));
+    nodeIds.forEach(nodeId => {
+      state.boxSelectedNodeIds.delete(nodeId);
+      if (state.selectedNode === nodeId) state.selectedNode = null;
+      if (state.mobileAnimatedSelectedNodeId === nodeId) state.mobileAnimatedSelectedNodeId = null;
+    });
+  }
+  if (strokes.length) {
+    state.lassoSelectedStrokes = state.lassoSelectedStrokes.filter(stroke => !strokes.includes(stroke));
+    strokes.forEach(stroke => stroke.remove());
+    invalidateDrawingMarkup();
+    updateLassoSelectionOverlay();
+  }
+  const parts = [];
+  if (nodeIds.size) parts.push(`${nodeIds.size} 个节点`);
+  if (strokes.length) parts.push(`${strokes.length} 条笔迹`);
+  if (nodeIds.size) {
+    commitGraphEdit(`已删除选中区域的 ${parts.join("、")}`);
+  } else {
+    elements.selection.textContent = `已删除选中区域的 ${parts.join("、")} · 可撤销`;
+    updateEmptyState();
+  }
+  return true;
+}
+
 function beginDeleteGesture(event, target) {
   finishDeleteGesture(false);
-  if (target.nodeId) {
-    const node = state.graph?.nodes.find(candidate => candidate.id === target.nodeId);
-    if (node) {
-      const point = toGraphPoint(event);
-      target.pointerOffsetX = point.x - node.x;
-      target.pointerOffsetY = point.y - node.y;
-    }
-  }
   state.deleteHoldStart = { x: event.clientX, y: event.clientY };
   state.deleteCurrentPoint = { ...state.deleteHoldStart };
   state.deleteGestureTarget = target;
@@ -4558,37 +5077,28 @@ function beginDeleteGesture(event, target) {
   state.deleteGestureMoved = false;
   state.deletedStrokeCount = 0;
   elements.canvasWrap.setPointerCapture(event.pointerId);
-  elements.selection.textContent = target.nodeId
-    ? "短按删除节点，长按后可移动节点…"
-    : "长按后拖动可批量删除笔迹…";
+  const hasTarget = Boolean(target.nodeId || target.stroke || target.canvasObject || Number.isInteger(target.edgeIndex));
+  elements.selection.textContent = hasTarget
+    ? "短按删除该对象 · 长按后拖动可框选节点与笔迹"
+    : "长按后拖动可框选节点与笔迹";
   state.deleteHoldTimer = window.setTimeout(() => {
     state.deleteHoldTimer = null;
-    if (target.nodeId) {
-      const node = state.graph?.nodes.find(candidate => candidate.id === target.nodeId);
-      const nodeElement = elements.nodes.querySelector(`[data-node-id="${CSS.escape(target.nodeId)}"]`);
-      if (!node || !nodeElement) return;
-      state.deleteGestureMoved = true;
-      state.draggingNode = node;
-      state.draggingNodeElement = nodeElement;
-      state.pendingDragSnapshot = state.deleteGestureSnapshot;
-      state.dragOrigin = { x: node.x, y: node.y };
-      target.nodeMoveActive = true;
-      nodeElement.classList.add("long-press-moving");
-      const current = state.deleteCurrentPoint || state.deleteHoldStart;
-      const point = toGraphPoint({ clientX: current.x, clientY: current.y });
-      node.x = point.x - (target.pointerOffsetX || 0);
-      node.y = point.y - (target.pointerOffsetY || 0);
-      nodeElement.setAttribute("transform", `translate(${point.x} ${point.y})`);
-      updateAllEdges();
-      elements.selection.textContent = `正在移动节点 ${nodeLabelOf(target.nodeId)}`;
-      return;
-    }
     state.deleteGestureActive = true;
-    state.deleteSweepLast = { ...state.deleteHoldStart };
-    elements.canvasWrap.classList.add("stroke-sweep-active");
+    state.deleteSweepLast = null;
+    const startPoint = toGraphPoint({ clientX: state.deleteHoldStart.x, clientY: state.deleteHoldStart.y });
+    const rect = svgElement("rect", { class: "delete-box-rect" });
+    elements.viewport.append(rect);
+    state.deleteBoxPreview = {
+      rect,
+      startPoint,
+      bounds: deleteBoxBounds(startPoint, startPoint),
+      nodeIds: new Set(),
+      strokes: []
+    };
     const current = state.deleteCurrentPoint || state.deleteHoldStart;
-    eraseStrokesAlong(current.x, current.y);
-    elements.selection.textContent = "笔迹清扫中：拖动经过笔画即可整笔删除";
+    updateDeleteBoxPreview(current.x, current.y);
+    elements.canvasWrap.classList.add("delete-box-selecting");
+    elements.selection.textContent = "拖动框选要删除的节点和笔迹，松开完成选择";
   }, 420);
 }
 
@@ -4664,9 +5174,8 @@ function finishDeleteGesture(allowShortClick) {
   const wasActive = state.deleteGestureActive;
   const target = state.deleteGestureTarget;
   const moved = state.deleteGestureMoved;
-  const deletedCount = state.deletedStrokeCount;
   const snapshot = state.deleteGestureSnapshot;
-  elements.canvasWrap.classList.remove("stroke-sweep-active");
+  elements.canvasWrap.classList.remove("stroke-sweep-active", "delete-box-selecting");
   state.deleteHoldTimer = null;
   state.deleteHoldStart = null;
   state.deleteCurrentPoint = null;
@@ -4678,9 +5187,11 @@ function finishDeleteGesture(allowShortClick) {
   state.deleteSweepLast = null;
 
   if (wasActive) {
-    elements.selection.textContent = deletedCount ? `本次共删除 ${deletedCount} 条笔迹` : "清扫路径上没有笔迹";
+    if (allowShortClick) commitDeleteBoxPreview();
+    else cancelDeleteBoxPreview();
     return;
   }
+  cancelDeleteBoxPreview();
   if (!allowShortClick || moved || !target) return;
   if (target.stroke) deleteCanvasStroke(target.stroke, snapshot);
   else if (target.canvasObject) deleteCanvasObject(target.canvasObject);
@@ -5000,7 +5511,10 @@ function saveSettings() {
     randomType: elements.randomType.value,
     canvasTool: elements.canvasTool.value,
     brushColor: elements.brushColor.value,
+    brushWidth: elements.brushWidth.value,
+    canvasTextSize: elements.textSize.value,
     toolColors: { ...state.toolColors },
+    savedColors: [...state.savedColors],
     tableCellWidth: elements.tableCellWidth.value,
     tableCellHeight: elements.tableCellHeight.value,
     tableFontSize: elements.tableFontSize.value,
@@ -5034,7 +5548,7 @@ function restoreSettings() {
     elements.randomType.value = "graph";
     if (["multi", "binary"].includes(settings.nextTreeKind)) state.nextTreeKind = settings.nextTreeKind;
     if (isMobile && elements.mobilePenOnly) elements.mobilePenOnly.checked = settings.mobilePenOnly !== false;
-    if (["brush", "line", "arrow", "text", "table"].includes(settings.canvasTool)) elements.canvasTool.value = settings.canvasTool;
+    if (["brush", "line", "arrow", "text"].includes(settings.canvasTool)) elements.canvasTool.value = settings.canvasTool;
     if (settings.toolColors && typeof settings.toolColors === "object") {
       ["brush", "line", "arrow", "text"].forEach(tool => {
         if (/^#[0-9a-f]{6}$/i.test(settings.toolColors[tool] || "")) {
@@ -5044,10 +5558,15 @@ function restoreSettings() {
     } else if (/^#[0-9a-f]{6}$/i.test(settings.brushColor || "")) {
       state.toolColors[activeToolColorKey()] = settings.brushColor.toLowerCase();
     }
+    const savedSource = Array.isArray(settings.savedColors) ? settings.savedColors : Object.values(state.toolColors);
+    state.savedColors = collectSavedColors([...savedSource, ...Object.values(state.toolColors)]);
     if (settings.tableCellWidth !== undefined) elements.tableCellWidth.value = settings.tableCellWidth;
     if (settings.tableCellHeight !== undefined) elements.tableCellHeight.value = settings.tableCellHeight;
     if (settings.tableFontSize !== undefined) elements.tableFontSize.value = settings.tableFontSize;
+    if (settings.brushWidth !== undefined) elements.brushWidth.value = String(clampBrushWidth(settings.brushWidth));
+    if (settings.canvasTextSize !== undefined) elements.textSize.value = String(clampCanvasTextSize(settings.canvasTextSize));
   }
+  renderSavedColors();
   const collapsed = settings ? Boolean(settings.sidebarCollapsed) : compact;
   elements.appShell.classList.toggle("sidebar-collapsed", collapsed);
   elements.sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
@@ -5228,6 +5747,12 @@ elements.canvasWrap.addEventListener("pointerdown", event => {
   if (state.mode === "delete") {
     if (event.button === 0) {
       event.preventDefault();
+      const point = toGraphPoint(event);
+      if (state.deleteBoxSelection && pointInDeleteBox(point, state.deleteBoxSelection.bounds)) {
+        deleteDeleteBoxSelection();
+        return;
+      }
+      clearDeleteBoxSelection();
       beginDeleteGesture(event, {
         stroke: canvasStroke,
         canvasObject,
@@ -5437,10 +5962,10 @@ elements.canvasWrap.addEventListener("pointermove", event => {
       : event.pointerType === "pen" ? 9 : 2;
     if (state.deleteGestureActive) {
       state.deleteGestureMoved = state.deleteGestureMoved || movement > deleteMoveThreshold;
-      eraseStrokesAlong(event.clientX, event.clientY);
+      updateDeleteBoxPreview(event.clientX, event.clientY);
     } else if (movement > deleteMoveThreshold) {
       state.deleteGestureMoved = true;
-      elements.selection.textContent = "继续按住，进入清扫后将删除经过的整条笔迹";
+      elements.selection.textContent = "继续按住，静止片刻后可拖动框选节点和笔迹";
     }
   } else if (state.painting) {
     continueCanvasAction(event);
@@ -5596,7 +6121,7 @@ function endPointer(event) {
   state.draggingNode = null; state.draggingNodeElement = null; state.draggingNodeGroup = null; state.panning = false; state.panningPointerId = null; state.pointerStart = null;
   state.draggingCanvasObject = null; state.canvasObjectDragOrigin = null; state.pendingCanvasObjectSnapshot = null;
   state.canvasObjectEditTarget = null; state.canvasObjectDragStarted = false;
-  state.painting = false; state.currentStroke = null; state.currentStrokePath = "";
+  state.painting = false; state.currentStroke = null; state.currentStrokePath = ""; state.brushPoints = null;
   state.drawingStart = null; state.drawingMoved = false;
   state.tablePreview = null;
   state.pendingBrushSnapshot = null; state.pendingDragSnapshot = null; state.dragOrigin = null;
@@ -5728,11 +6253,12 @@ document.querySelector(".collapsed-shortcuts").addEventListener("click", event =
     updateCanvasToolUI();
   } else if (action === "organize") organizeLayout();
   else if (action === "escape") {
-    if (!elements.edgeWeightDialog.open && !elements.nodeIdDialog.open
-      && cancelMobileNodeSelection()) return;
     if (elements.edgeWeightDialog.open) elements.edgeWeightDialog.close();
+    if (elements.nodeIdDialog.open) elements.nodeIdDialog.close();
     document.activeElement?.blur?.();
+    const clearedSelection = clearTouchSelection(false);
     setMode("touch");
+    elements.selection.textContent = clearedSelection ? "已取消所有节点和边的选择" : "已退出编辑，切换到触摸模式";
   } else if (action === "undo") undoLastOperation();
   else if (action === "redo") redoLastOperation();
 });
@@ -5743,6 +6269,10 @@ elements.themeToggle.addEventListener("click", () => {
 });
 elements.canvasTool.addEventListener("change", () => {
   elements.colorPalette.classList.remove("open");
+  if (elements.canvasTool.value !== "text") {
+    state.activeTextEditor = null;
+    state.textSizeEditSnapshot = null;
+  }
   updateCanvasToolUI();
   saveSettings();
 });
@@ -5757,8 +6287,25 @@ elements.colorSwatches.forEach(swatch => swatch.addEventListener("click", event 
 }));
 elements.brushColor.addEventListener("input", () => setActiveToolColor(elements.brushColor.value, false));
 elements.brushColor.addEventListener("change", () => {
-  setActiveToolColor(elements.brushColor.value);
+  const color = elements.brushColor.value;
+  setActiveToolColor(color, false);
+  rememberSavedColor(color, false);
+  saveSettings();
   elements.colorPalette.classList.remove("open");
+});
+elements.brushWidth.addEventListener("input", () => syncBrushWidthUI(false));
+elements.brushWidth.addEventListener("change", () => syncBrushWidthUI(true));
+elements.textSize.addEventListener("input", () => {
+  syncTextSizeUI(false);
+  applyTextSizeToActiveEditor();
+});
+elements.textSize.addEventListener("change", () => {
+  syncTextSizeUI(true);
+  applyTextSizeToActiveEditor();
+  if (state.textSizeEditSnapshot) {
+    pushUndoSnapshot(state.textSizeEditSnapshot);
+    state.textSizeEditSnapshot = null;
+  }
 });
 document.addEventListener("pointerdown", event => {
   if (!event.target.closest("#colorPalette")) elements.colorPalette.classList.remove("open");
@@ -5766,7 +6313,10 @@ document.addEventListener("pointerdown", event => {
 elements.drawing.addEventListener("focusin", event => {
   const editable = event.target.closest?.(".canvas-text-editor, .canvas-table-editor td");
   if (!editable) return;
-  if (editable.classList.contains("canvas-text-editor")) resizeCanvasTextEditor(editable);
+  if (editable.classList.contains("canvas-text-editor")) {
+    state.activeTextEditor = editable;
+    resizeCanvasTextEditor(editable);
+  }
   const isPendingText = editable.classList.contains("canvas-text-editor") &&
     editable.closest(".canvas-editable-object") === state.pendingTextObject;
   const isPendingTable = editable.closest(".canvas-editable-object") === state.pendingTableObject;
@@ -5899,13 +6449,12 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape") {
     event.preventDefault();
     finishStylusPageDelete(null, false);
-    if (!elements.edgeWeightDialog.open && !elements.nodeIdDialog.open && !editingText
-      && cancelMobileNodeSelection()) return;
     if (elements.edgeWeightDialog.open) elements.edgeWeightDialog.close();
     if (elements.nodeIdDialog.open) elements.nodeIdDialog.close();
     document.activeElement?.blur?.();
+    const clearedSelection = clearTouchSelection(false);
     setMode("touch");
-    elements.selection.textContent = "已退出编辑，切换到触摸模式";
+    elements.selection.textContent = clearedSelection ? "已取消所有节点和边的选择" : "已退出编辑，切换到触摸模式";
     return;
   }
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && fillSelectedTableCells()) {
@@ -5966,7 +6515,8 @@ document.addEventListener("keydown", event => {
     organizeLayout();
     return;
   }
-  const toolShortcuts = { b: "brush", l: "line", a: "arrow", t: "text", g: "table" };
+  // 表格绘制暂时关闭（底层实现保留）；恢复时把 g: "table" 加回此映射，并还原 HTML 中的表格选项、快捷按钮与设置面板。
+  const toolShortcuts = { b: "brush", l: "line", a: "arrow", t: "text" };
   if (toolShortcuts[key]) {
     event.preventDefault();
     elements.canvasTool.value = toolShortcuts[key];
@@ -5984,6 +6534,8 @@ function isTypingTarget(target) {
 }
 
 restoreSettings();
+syncBrushWidthUI(false);
+syncTextSizeUI(false);
 applyTheme(initialTheme(), false);
 syncMobilePenOnlyUI(false);
 window.addEventListener("blur", () => {

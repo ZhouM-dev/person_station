@@ -3,6 +3,8 @@ const XHTML_NS = "http://www.w3.org/1999/xhtml";
 const TABLE_SELECTION_HOLD_MS = 280;
 const TABLE_SELECTION_MOVE_THRESHOLD = 6;
 const DRAW_NODE_HOLD_MS = 360;
+const DRAW_BLANK_LONG_PRESS_MS = 420;
+const DRAW_BLANK_LINK_DISTANCE_LIMIT = 180;
 const CANVAS_SELECTION_HOLD_MS = 320;
 const CANVAS_SELECTION_MOVE_THRESHOLD = 7;
 const GENERATED_EDGE_DIAMETER_MULTIPLIER = 2.6;
@@ -12,6 +14,16 @@ const DESKTOP_SETTINGS_KEY = "graph-studio-settings";
 const MOBILE_SETTINGS_KEY = "graph-studio-mobile-settings";
 const MOBILE_WORKSPACE_KEY = "graph-studio-mobile-workspace";
 const MOBILE_THEME_KEY = "graph-studio-mobile-theme";
+const BRUSH_WIDTH_DEFAULT = 2.8;
+const BRUSH_WIDTH_MIN = 1;
+const BRUSH_WIDTH_MAX = 12;
+const BRUSH_WIDTH_STEP = .2;
+const BASE_COLOR_SWATCHES = ["#ff5f7e", "#2dd4ff", "#ffd166", "#67e8b7", "#a78bfa", "#ff9f43"];
+const MAX_SAVED_COLORS = 12;
+const CANVAS_TEXT_SIZE_DEFAULT = 16;
+const CANVAS_TEXT_SIZE_MIN = 8;
+const CANVAS_TEXT_SIZE_MAX = 72;
+const CANVAS_TEXT_SIZE_STEP = 1;
 
 const elements = {
   appShell: document.querySelector(".app-shell"),
@@ -31,7 +43,15 @@ const elements = {
   colorPalette: document.querySelector("#colorPalette"),
   colorPaletteToggle: document.querySelector("#colorPaletteToggle"),
   colorSwatches: [...document.querySelectorAll(".color-swatch")],
+  savedColors: document.querySelector("#savedColors"),
+  savedColorList: document.querySelector("#savedColorList"),
   brushColor: document.querySelector("#brushColor"),
+  brushWidth: document.querySelector("#brushWidth"),
+  brushWidthValue: document.querySelector("#brushWidthValue"),
+  brushWidthRow: document.querySelector("#brushWidthRow"),
+  textSizeRow: document.querySelector("#textSizeRow"),
+  textSize: document.querySelector("#canvasTextSize"),
+  textSizeValue: document.querySelector("#textSizeValue"),
   clearDrawing: document.querySelector("#clearDrawingBtn"),
   tableSettings: document.querySelector("#tableSettings"),
   tableCellWidth: document.querySelector("#tableCellWidth"),
@@ -92,10 +112,14 @@ const state = {
     arrow: "#ffd166",
     text: "#67e8b7"
   },
+  savedColors: [],
+  activeTextEditor: null,
+  textSizeEditSnapshot: null,
   edgeStart: null,
   painting: false,
   currentStroke: null,
   currentStrokePath: "",
+  brushPoints: null,
   drawingStart: null,
   drawingMoved: false,
   pendingTextObject: null,
@@ -150,6 +174,8 @@ const state = {
   deleteGestureSnapshot: null,
   deletedStrokeCount: 0,
   deleteSweepLast: null,
+  deleteBoxSelection: null,
+  deleteBoxPreview: null,
   scale: 1,
   offsetX: 0,
   offsetY: 0,
@@ -820,6 +846,7 @@ function commitContentEditSession(keepOpen = false) {
 
 function cancelPointerInteraction(revert = true) {
   cancelLassoPointerInteraction(revert);
+  clearDeleteBoxSelection();
   state.edgeSelectionPending = null;
   state.mobileNodeSelectionPending = null;
   if (state.drawNodeHold) {
@@ -827,7 +854,7 @@ function cancelPointerInteraction(revert = true) {
     state.drawNodeHold.element?.classList.remove("long-press-moving");
     state.drawNodeHold = null;
   }
-  state.drawCanvasPending = null;
+  cancelDrawCanvasPending();
   if (state.canvasSelectionPending) {
     clearTimeout(state.canvasSelectionPending.timer);
     state.canvasSelectionPending = null;
@@ -883,6 +910,7 @@ function cancelPointerInteraction(revert = true) {
   state.painting = false;
   state.currentStroke = null;
   state.currentStrokePath = "";
+  state.brushPoints = null;
   state.drawingStart = null;
   state.drawingMoved = false;
   state.pendingBrushSnapshot = null;
@@ -949,11 +977,14 @@ function restoreSnapshot(snapshot, message) {
   state.lastDrawNodeTap = null;
   state.painting = false;
   state.currentStroke = null;
+  state.brushPoints = null;
   state.pendingTextObject = null;
   state.pendingTextSnapshot = null;
   state.pendingTableObject = null;
   state.pendingTableSnapshot = null;
   state.contentEditSession = null;
+  state.activeTextEditor = null;
+  state.textSizeEditSnapshot = null;
   clearTextObjectSelection();
   clearLassoSelection();
   state.pendingBrushSnapshot = null;
@@ -1753,19 +1784,19 @@ function setMode(mode) {
   state.edgeStart = null;
   state.lastDrawNodeTap = null;
   state.nodeRelabelInput = null;
-  const preserveMobileSelection = document.body.dataset.mobileStandalone === "true";
-  if (mode !== "touch" && !preserveMobileSelection) {
-    clearBoxSelection();
-    clearEdgeSelection();
-  }
   if (mode !== "touch") clearTextObjectSelection();
   if (mode !== "lasso") clearLassoSelection();
   state.painting = false;
   state.currentStroke = null;
+  state.brushPoints = null;
+  if (mode !== "canvas") {
+    state.activeTextEditor = null;
+    state.textSizeEditSnapshot = null;
+  }
   if (mode === "canvas" && document.activeElement?.closest?.(".graph-node")) {
     document.activeElement.blur?.();
   }
-  document.querySelectorAll(".graph-node.selected").forEach(node => node.classList.remove("selected"));
+  syncTouchSelectionClasses();
   elements.drawing.querySelectorAll("td.cell-selected, td.cell-anchor")
     .forEach(cell => cell.classList.remove("cell-selected", "cell-anchor"));
   elements.modeButtons.forEach(button => {
@@ -1785,7 +1816,7 @@ function setMode(mode) {
   if (mode !== "canvas") elements.colorPalette.classList.remove("open");
   updateCanvasToolUI();
   elements.selection.textContent = mode === "draw"
-    ? "绘制模式：点击空白处建点、拖动空白处平移；短按节点连线、长按节点移动"
+    ? "绘制模式：点击空白处建点、长按空白连接并拖动调整最近节点、拖动空白处平移；短按节点连线、长按节点移动"
     : mode === "delete"
       ? "删除模式：点击节点或边删除"
       : mode === "canvas"
@@ -1797,6 +1828,10 @@ function setMode(mode) {
           : "触摸模式：单击边可多选，Ctrl/Command + 单击节点多选";
   if (mobilePenOnlyEnabled()) {
     elements.selection.textContent += " · 触控笔操作，手指仅导航";
+  }
+  const keptSelection = touchSelectionCounts();
+  if (keptSelection.nodes || keptSelection.edges) {
+    elements.selection.textContent += ` · 已保留选择：${keptSelection.nodes} 个节点 · ${keptSelection.edges} 条边`;
   }
   updateEmptyState();
   saveSettings();
@@ -1815,9 +1850,61 @@ function syncActiveToolColorUI() {
   elements.brushColor.value = color;
   elements.colorPalette.style.setProperty("--active-tool-color", color);
   elements.colorPaletteToggle.setAttribute("title", `${key === "brush" ? "画笔" : key === "line" ? "直线" : key === "arrow" ? "箭头" : "文本"}颜色：${color}`);
-  elements.colorSwatches.forEach(swatch => {
+  elements.colorPalette.querySelectorAll(".color-swatch").forEach(swatch => {
     swatch.classList.toggle("active", swatch.dataset.color.toLowerCase() === color.toLowerCase());
   });
+}
+
+function normalizeHexColor(color) {
+  return /^#[0-9a-f]{6}$/i.test(color || "") ? color.toLowerCase() : null;
+}
+
+function renderSavedColors() {
+  if (!elements.savedColorList || !elements.savedColors) return;
+  elements.savedColorList.replaceChildren();
+  state.savedColors.forEach(color => {
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.className = "color-swatch saved-color-swatch";
+    swatch.dataset.color = color;
+    swatch.style.setProperty("--swatch", color);
+    swatch.setAttribute("aria-label", `自定义颜色 ${color}`);
+    swatch.setAttribute("title", `自定义颜色 ${color}`);
+    swatch.addEventListener("click", event => {
+      event.stopPropagation();
+      setActiveToolColor(color);
+      elements.colorPalette.classList.remove("open");
+    });
+    elements.savedColorList.append(swatch);
+  });
+  elements.savedColors.hidden = state.savedColors.length === 0;
+  syncActiveToolColorUI();
+}
+
+function rememberSavedColor(color, persist = true) {
+  const normalized = normalizeHexColor(color);
+  if (!normalized || BASE_COLOR_SWATCHES.includes(normalized)) return false;
+  const next = [normalized, ...state.savedColors.filter(existing => existing !== normalized)]
+    .slice(0, MAX_SAVED_COLORS);
+  const changed = next.length !== state.savedColors.length
+    || next.some((value, index) => value !== state.savedColors[index]);
+  state.savedColors = next;
+  renderSavedColors();
+  if (persist && changed) saveSettings();
+  return changed;
+}
+
+function collectSavedColors(source) {
+  const colors = [];
+  if (!Array.isArray(source)) return colors;
+  source.forEach(color => {
+    const normalized = normalizeHexColor(color);
+    if (normalized && !BASE_COLOR_SWATCHES.includes(normalized)
+      && !colors.includes(normalized) && colors.length < MAX_SAVED_COLORS) {
+      colors.push(normalized);
+    }
+  });
+  return colors;
 }
 
 function setActiveToolColor(color, persist = true) {
@@ -1830,6 +1917,8 @@ function setActiveToolColor(color, persist = true) {
 function updateCanvasToolUI() {
   const inCanvasMode = state.mode === "canvas";
   syncActiveToolColorUI();
+  elements.brushWidthRow.hidden = !(inCanvasMode && elements.canvasTool.value === "brush");
+  elements.textSizeRow.hidden = !(inCanvasMode && elements.canvasTool.value === "text");
   elements.tableSettings.classList.toggle("active", inCanvasMode && elements.canvasTool.value === "table");
   document.querySelectorAll('.collapsed-shortcuts [data-quick-action="tool"]').forEach(button => {
     button.classList.toggle("active", inCanvasMode && button.dataset.value === elements.canvasTool.value);
@@ -1840,6 +1929,78 @@ function updateCanvasToolUI() {
   elements.selection.textContent = `画布模式 · ${toolNames[elements.canvasTool.value] || "画笔"}${tableHint}${
     mobilePenOnlyEnabled() ? " · 触控笔操作，手指仅导航" : ""
   }`;
+}
+
+function clampBrushWidth(value) {
+  const parsed = Number.parseFloat(value);
+  if (!Number.isFinite(parsed)) return BRUSH_WIDTH_DEFAULT;
+  const bounded = Math.max(BRUSH_WIDTH_MIN, Math.min(BRUSH_WIDTH_MAX, parsed));
+  const stepped = BRUSH_WIDTH_MIN + Math.round((bounded - BRUSH_WIDTH_MIN) / BRUSH_WIDTH_STEP) * BRUSH_WIDTH_STEP;
+  return Math.round(stepped * 10) / 10;
+}
+
+function currentBrushWidth() {
+  return clampBrushWidth(elements.brushWidth.value);
+}
+
+function syncBrushWidthUI(persist = false) {
+  const width = currentBrushWidth();
+  elements.brushWidth.value = String(width);
+  elements.brushWidthValue.textContent = `${width.toFixed(1)}px`;
+  elements.brushWidth.setAttribute("aria-valuetext", `${width.toFixed(1)} 像素`);
+  if (persist) saveSettings();
+  return width;
+}
+
+function clampCanvasTextSize(value) {
+  const parsed = Number.parseFloat(value);
+  if (!Number.isFinite(parsed)) return CANVAS_TEXT_SIZE_DEFAULT;
+  const bounded = Math.max(CANVAS_TEXT_SIZE_MIN, Math.min(CANVAS_TEXT_SIZE_MAX, parsed));
+  const stepped = CANVAS_TEXT_SIZE_MIN
+    + Math.round((bounded - CANVAS_TEXT_SIZE_MIN) / CANVAS_TEXT_SIZE_STEP) * CANVAS_TEXT_SIZE_STEP;
+  return Math.round(stepped * 100) / 100;
+}
+
+function currentCanvasTextSize() {
+  return clampCanvasTextSize(elements.textSize.value);
+}
+
+function syncTextSizeUI(persist = false) {
+  const size = currentCanvasTextSize();
+  elements.textSize.value = String(size);
+  elements.textSizeValue.textContent = `${Math.round(size)}px`;
+  elements.textSize.setAttribute("aria-valuetext", `${Math.round(size)} 像素`);
+  if (persist) saveSettings();
+  return size;
+}
+
+function applyTextSizeToActiveEditor() {
+  const editor = state.activeTextEditor;
+  if (!editor?.isConnected) return false;
+  const size = currentCanvasTextSize();
+  if (editor.style.fontSize === `${size}px`) return false;
+  const textObject = editor.closest(".canvas-editable-object");
+  if (textObject && textObject !== state.pendingTextObject && !state.textSizeEditSnapshot) {
+    state.textSizeEditSnapshot = captureSnapshot();
+  }
+  editor.style.fontSize = `${size}px`;
+  resizeCanvasTextEditor(editor);
+  return true;
+}
+
+function touchSelectionCounts() {
+  const nodeIds = new Set(state.boxSelectedNodeIds);
+  if (state.selectedNode !== null) nodeIds.add(state.selectedNode);
+  return { nodes: nodeIds.size, edges: state.selectedEdges.size };
+}
+
+function syncTouchSelectionClasses() {
+  elements.nodes.querySelectorAll(".graph-node.selected").forEach(node => node.classList.remove("selected"));
+  if (state.selectedNode !== null) {
+    elements.nodes.querySelector(`[data-node-id="${CSS.escape(state.selectedNode)}"]`)?.classList.add("selected");
+  }
+  applyBoxSelectionClasses(state.boxSelectedNodeIds);
+  applyEdgeSelectionClasses();
 }
 
 function applyBoxSelectionClasses(selectedIds) {
@@ -1860,20 +2021,25 @@ function clearBoxSelection() {
   applyBoxSelectionClasses(state.boxSelectedNodeIds);
 }
 
-function cancelMobileNodeSelection() {
-  if (!mobileStandalone()) return false;
+function clearTouchSelection(announce = true) {
   const selectedElements = [...elements.nodes.querySelectorAll(".graph-node.selected")];
   const hadSelection = state.boxSelectedNodeIds.size > 0
     || state.selectedNode !== null
+    || state.selectedEdges.size > 0
     || state.edgeStart !== null
+    || state.edgeSelectionPending !== null
     || selectedElements.length > 0;
+  state.edgeStart = null;
+  state.edgeSelectionPending = null;
+  state.mobileNodeSelectionPending = null;
   if (!hadSelection) return false;
   clearBoxSelection();
   selectedElements.forEach(node => node.classList.remove("selected"));
   state.selectedNode = null;
-  state.edgeStart = null;
   state.lastDrawNodeTap = null;
-  elements.selection.textContent = "已取消所有节点选择";
+  state.lastTouchNodeTap = null;
+  clearEdgeSelection();
+  if (announce) elements.selection.textContent = "已取消所有节点和边的选择";
   return true;
 }
 
@@ -2098,12 +2264,8 @@ function finishCanvasSelectionInteraction(event) {
   if (pending && pending.pointerId === event.pointerId) {
     clearTimeout(pending.timer);
     state.canvasSelectionPending = null;
-    if (event.type === "pointerup" && document.body.dataset.mobileStandalone !== "true") {
-      clearBoxSelection();
-      elements.selection.textContent = "未选择节点";
-    } else if (event.type === "pointerup") {
-      const nodeCount = state.boxSelectedNodeIds.size;
-      const edgeCount = state.selectedEdges.size;
+    if (event.type === "pointerup") {
+      const { nodes: nodeCount, edges: edgeCount } = touchSelectionCounts();
       elements.selection.textContent = nodeCount || edgeCount
         ? `已保留选择 · ${nodeCount} 个节点 · ${edgeCount} 条边`
         : "未选择节点或边";
@@ -2415,6 +2577,38 @@ function duplicateLassoSelection() {
   return pasteLassoSelection();
 }
 
+function buildSmoothBrushPath(points) {
+  if (!points.length) return "";
+  const format = value => String(Math.round(value * 100) / 100);
+  if (points.length === 1) return `M ${format(points[0].x)} ${format(points[0].y)}`;
+  let path = `M ${format(points[0].x)} ${format(points[0].y)}`;
+  for (let index = 1; index < points.length - 1; index++) {
+    const control = points[index];
+    const next = points[index + 1];
+    path += ` Q ${format(control.x)} ${format(control.y)}`
+      + ` ${format((control.x + next.x) / 2)} ${format((control.y + next.y) / 2)}`;
+  }
+  const last = points[points.length - 1];
+  path += ` L ${format(last.x)} ${format(last.y)}`;
+  return path;
+}
+
+function continueBrushStroke(event) {
+  if (!state.brushPoints || !state.currentStroke) return;
+  const coalesced = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
+  const samples = coalesced.length ? coalesced : [event];
+  const minimumDistance = .8 / Math.max(state.scale, .25);
+  for (const sample of samples) {
+    const point = toGraphPoint(sample);
+    const last = state.brushPoints[state.brushPoints.length - 1];
+    if (Math.hypot(point.x - last.x, point.y - last.y) < minimumDistance) continue;
+    state.brushPoints.push({ x: point.x, y: point.y });
+  }
+  if (state.brushPoints.length > 1) {
+    state.currentStroke.setAttribute("d", buildSmoothBrushPath(state.brushPoints));
+  }
+}
+
 function beginCanvasAction(event, toolOverride = null) {
   const tool = toolOverride || elements.canvasTool.value;
   const point = toGraphPoint(event);
@@ -2453,11 +2647,13 @@ function beginCanvasAction(event, toolOverride = null) {
     state.currentStrokePath = "arrow";
   } else {
     shape = svgElement("path", {
-      class: "canvas-stroke",
+      class: "canvas-stroke brush-stroke",
       stroke: elements.brushColor.value,
       d: `M ${point.x} ${point.y}`
     });
-    state.currentStrokePath = `M ${point.x} ${point.y}`;
+    shape.style.strokeWidth = `${currentBrushWidth()}px`;
+    state.currentStrokePath = "brush";
+    state.brushPoints = [{ x: point.x, y: point.y }];
   }
   elements.drawing.append(shape);
   invalidateDrawingMarkup();
@@ -2506,6 +2702,8 @@ function continueCanvasAction(event) {
     const rightX = point.x - Math.cos(angle + Math.PI / 6) * headLength;
     const rightY = point.y - Math.sin(angle + Math.PI / 6) * headLength;
     state.currentStroke.setAttribute("d", `M ${state.drawingStart.x} ${state.drawingStart.y} L ${point.x} ${point.y} M ${leftX} ${leftY} L ${point.x} ${point.y} L ${rightX} ${rightY}`);
+  } else if (state.currentStrokePath === "brush") {
+    continueBrushStroke(event);
   } else {
     state.currentStrokePath += ` L ${point.x} ${point.y}`;
     state.currentStroke.setAttribute("d", state.currentStrokePath);
@@ -2522,9 +2720,12 @@ function insertTextAt(point) {
   editor.className = "canvas-text-editor";
   editor.setAttribute("contenteditable", "true");
   editor.style.color = elements.brushColor.value;
+  editor.style.fontSize = `${currentCanvasTextSize()}px`;
   foreignObject.append(editor);
   elements.drawing.append(foreignObject);
   invalidateDrawingMarkup();
+  state.activeTextEditor = editor;
+  state.textSizeEditSnapshot = null;
   state.pendingTextObject = foreignObject;
   state.pendingTextSnapshot = insertionSnapshot;
   updateEmptyState();
@@ -3060,10 +3261,13 @@ function nextNodeId() {
   return String(candidate);
 }
 
-function addNodeAt(point) {
-  const autoTree = state.treeAutoArrange && isForestGraph(state.graph);
-  const previousCenter = autoTree ? graphCenter(state.graph) : null;
+function addNodeAt(point, options = {}) {
+  const manualLink = Boolean(options.fromLongPress);
+  const autoTree = !manualLink && state.treeAutoArrange && isForestGraph(state.graph);
+  const willAutoArrange = state.treeAutoArrange && isForestGraph(state.graph);
+  const previousCenter = willAutoArrange ? graphCenter(state.graph) : null;
   const existingNodes = [...(state.graph?.nodes ?? [])];
+  const connectTo = options.connectTo && existingNodes.includes(options.connectTo) ? options.connectTo : null;
   pushUndoSnapshot();
   if (!state.graph) state.graph = { nodes: [], edges: [] };
   const label = nextNodeId();
@@ -3071,6 +3275,24 @@ function addNodeAt(point) {
   const weightedNodes = existingNodes.some(node => node.weight !== null && node.weight !== undefined);
   const nodeWeight = weightedNodes ? String(randomInteger(1, 10)) : null;
   state.graph.nodes.push({ id, label, x: point.x, y: point.y, weight: nodeWeight });
+  if (connectTo) {
+    const weightedTree = state.graph.edges.some(edge => edge.weight !== null && edge.weight !== undefined);
+    const weight = weightedTree ? String(randomInteger(1, 10)) : null;
+    state.graph.edges.push({ source: connectTo.id, target: id, weight });
+    const note = [nodeWeight !== null ? `点权 ${nodeWeight}` : null, weight !== null ? `边权 ${weight}` : null].filter(Boolean).join(" · ");
+    commitGraphEdit(
+      `已创建节点 ${label}，并连接到最近节点 ${connectTo.label}${note ? ` · ${note}` : ""}`,
+      { treeCenter: previousCenter }
+    );
+    return;
+  }
+  if (manualLink) {
+    commitGraphEdit(
+      `已创建节点 ${label}${nodeWeight !== null ? ` · 点权 ${nodeWeight}` : ""} · 附近没有距离限制内的节点，未创建连线`,
+      { treeCenter: previousCenter }
+    );
+    return;
+  }
   if (autoTree && existingNodes.length) {
     const aboveNodes = existingNodes.filter(node => node.y < point.y);
     const candidates = aboveNodes.length ? aboveNodes : existingNodes;
@@ -3244,36 +3466,130 @@ function finishDrawNodeHold(event) {
   if (event.type === "pointerup" && !hold.movedBeforeActivation) {
     handleDrawNodeTap(hold.node.id);
   } else {
-    elements.selection.textContent = "绘制模式：短按节点连线，长按节点移动";
+    elements.selection.textContent = "绘制模式：短按节点连线，长按节点移动；点击空白建点，长按空白连接并拖动调整最近节点";
   }
   state.draggingNodeElement?.classList.remove("long-press-moving");
   return true;
 }
 
+function cancelDrawCanvasPending(pending = state.drawCanvasPending) {
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pending.timer = null;
+  pending.preview?.remove();
+  pending.preview = null;
+  if (state.drawCanvasPending === pending) state.drawCanvasPending = null;
+}
+
+function nearestNodeForPoint(point) {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const node of state.graph?.nodes ?? []) {
+    const distance = Math.hypot(node.x - point.x, node.y - point.y);
+    if (distance < nearestDistance) {
+      nearest = node;
+      nearestDistance = distance;
+    }
+  }
+  return nearest && nearestDistance <= DRAW_BLANK_LINK_DISTANCE_LIMIT
+    ? { node: nearest, distance: nearestDistance }
+    : null;
+}
+
+function renderDrawLinkPreview(pending) {
+  pending.preview?.remove();
+  const point = pending.previewPoint || pending.startPoint;
+  const label = pending.previewLabel;
+  const radius = nodeRadius(label);
+  const preview = svgElement("g", { class: "draw-link-preview", "aria-hidden": "true" });
+  if (pending.nearest) {
+    preview.append(svgElement("line", {
+      class: "draw-link-preview-edge",
+      x1: pending.nearest.x,
+      y1: pending.nearest.y,
+      x2: point.x,
+      y2: point.y
+    }));
+  }
+  preview.append(svgElement("circle", {
+    class: "draw-link-preview-node",
+    cx: point.x,
+    cy: point.y,
+    r: radius
+  }));
+  preview.append(svgElement("text", {
+    class: "draw-link-preview-label",
+    x: point.x,
+    y: point.y
+  }, label));
+  elements.viewport.append(preview);
+  pending.preview = preview;
+}
+
+function drawLinkPreviewStatus(pending) {
+  return pending.nearest
+    ? `长按空白：将创建节点 ${pending.previewLabel}，并连接到最近节点 ${pending.nearest.label}（距离 ${Math.round(pending.nearestDistance)}），拖动可调整位置，松开确认`
+    : `长按空白：将创建节点 ${pending.previewLabel}，附近没有距离限制内的可连接节点，拖动可调整位置，松开确认`;
+}
+
+function refreshDrawLinkPreview(pending) {
+  const match = nearestNodeForPoint(pending.previewPoint || pending.startPoint);
+  pending.nearest = match?.node ?? null;
+  pending.nearestDistance = match?.distance ?? null;
+  renderDrawLinkPreview(pending);
+  elements.selection.textContent = drawLinkPreviewStatus(pending);
+}
+
+function activateDrawCanvasLongPress(pending) {
+  if (state.drawCanvasPending !== pending || pending.activated) return;
+  pending.timer = null;
+  pending.activated = true;
+  state.lastDrawNodeTap = null;
+  pending.previewPoint = pending.startPoint;
+  pending.previewLabel = nextNodeId();
+  refreshDrawLinkPreview(pending);
+}
+
 function beginDrawCanvasInteraction(event) {
+  cancelDrawCanvasPending();
   state.lastDrawNodeTap = null;
   event.preventDefault();
   elements.canvasWrap.setPointerCapture(event.pointerId);
-  state.drawCanvasPending = {
+  const pending = {
     pointerId: event.pointerId,
     startClientX: event.clientX,
     startClientY: event.clientY,
     startPoint: toGraphPoint(event),
     startOffsetX: state.offsetX,
     startOffsetY: state.offsetY,
-    pointerType: event.pointerType
+    pointerType: event.pointerType,
+    activated: false,
+    preview: null,
+    previewPoint: null,
+    previewLabel: null,
+    nearest: null,
+    nearestDistance: null,
+    timer: null
   };
-  elements.selection.textContent = "点击空白处创建节点，直接拖动可平移视图";
+  pending.timer = window.setTimeout(() => activateDrawCanvasLongPress(pending), DRAW_BLANK_LONG_PRESS_MS);
+  state.drawCanvasPending = pending;
+  elements.selection.textContent = "点击空白处创建节点，长按空白处连接最近节点并拖动调整，直接拖动可平移视图";
 }
 
 function updateDrawCanvasInteraction(event) {
   const pending = state.drawCanvasPending;
   if (!pending || pending.pointerId !== event.pointerId) return false;
+  if (pending.activated) {
+    event.preventDefault();
+    pending.previewPoint = toGraphPoint(event);
+    refreshDrawLinkPreview(pending);
+    return true;
+  }
   const movement = Math.hypot(event.clientX - pending.startClientX, event.clientY - pending.startClientY);
   const threshold = pending.pointerType === "touch" ? 10 : pending.pointerType === "pen" ? 7 : 4;
   if (movement <= threshold) return true;
   event.preventDefault();
-  state.drawCanvasPending = null;
+  cancelDrawCanvasPending(pending);
   state.panning = true;
   state.pointerStart = {
     x: pending.startClientX - pending.startOffsetX,
@@ -3290,8 +3606,22 @@ function updateDrawCanvasInteraction(event) {
 function finishDrawCanvasInteraction(event) {
   const pending = state.drawCanvasPending;
   if (!pending || pending.pointerId !== event.pointerId) return false;
+  clearTimeout(pending.timer);
+  pending.timer = null;
+  pending.preview?.remove();
+  pending.preview = null;
   state.drawCanvasPending = null;
-  if (event.type === "pointerup") addNodeAt(pending.startPoint);
+  if (event.type === "pointerup") {
+    if (pending.activated) {
+      const finalPoint = Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
+        ? toGraphPoint(event)
+        : pending.previewPoint || pending.startPoint;
+      const match = nearestNodeForPoint(finalPoint);
+      addNodeAt(finalPoint, { fromLongPress: true, connectTo: match?.node ?? null });
+    } else {
+      addNodeAt(pending.startPoint);
+    }
+  }
   return true;
 }
 
@@ -3300,6 +3630,7 @@ function deleteNode(nodeId) {
   const deletedLabel = nodeLabelOf(nodeId);
   pushUndoSnapshot();
   state.boxSelectedNodeIds.delete(nodeId);
+  if (state.selectedNode === nodeId) state.selectedNode = null;
   if (state.mobileAnimatedSelectedNodeId === nodeId) state.mobileAnimatedSelectedNodeId = null;
   state.graph.nodes = state.graph.nodes.filter(node => node.id !== nodeId);
   state.graph.edges = state.graph.edges.filter(edge => edge.source !== nodeId && edge.target !== nodeId);
@@ -3575,16 +3906,147 @@ function relabelSelectedNodeFromInput(rawInput) {
   return true;
 }
 
+function pointInDeleteBox(point, bounds) {
+  return Boolean(bounds)
+    && point.x >= bounds.minX && point.x <= bounds.maxX
+    && point.y >= bounds.minY && point.y <= bounds.maxY;
+}
+
+function deleteBoxBounds(startPoint, endPoint) {
+  return {
+    minX: Math.min(startPoint.x, endPoint.x),
+    minY: Math.min(startPoint.y, endPoint.y),
+    maxX: Math.max(startPoint.x, endPoint.x),
+    maxY: Math.max(startPoint.y, endPoint.y)
+  };
+}
+
+function setDeleteBoxRect(rect, bounds) {
+  rect.setAttribute("x", bounds.minX);
+  rect.setAttribute("y", bounds.minY);
+  rect.setAttribute("width", Math.max(0, bounds.maxX - bounds.minX));
+  rect.setAttribute("height", Math.max(0, bounds.maxY - bounds.minY));
+}
+
+function collectDeleteBoxItems(bounds) {
+  const nodeIds = new Set();
+  (state.graph?.nodes ?? []).forEach(node => {
+    if (node.x >= bounds.minX && node.x <= bounds.maxX && node.y >= bounds.minY && node.y <= bounds.maxY) {
+      nodeIds.add(node.id);
+    }
+  });
+  const strokes = [...elements.drawing.querySelectorAll(".canvas-stroke")].filter(stroke => {
+    if (!stroke.isConnected) return false;
+    return sampleStrokePoints(stroke).some(point =>
+      point.x >= bounds.minX && point.x <= bounds.maxX
+      && point.y >= bounds.minY && point.y <= bounds.maxY);
+  });
+  return { nodeIds, strokes };
+}
+
+function clearDeleteBoxHighlight() {
+  elements.nodes.querySelectorAll(".graph-node.delete-box-selected")
+    .forEach(element => element.classList.remove("delete-box-selected"));
+  elements.drawing.querySelectorAll(".canvas-stroke.delete-box-selected")
+    .forEach(element => element.classList.remove("delete-box-selected"));
+}
+
+function applyDeleteBoxHighlight(nodeIds, strokes) {
+  // 先缓存干净的绘图 markup，避免选中高亮 class 混入后续撤销快照。
+  getDrawingMarkup();
+  clearDeleteBoxHighlight();
+  nodeIds.forEach(nodeId => {
+    elements.nodes.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)?.classList.add("delete-box-selected");
+  });
+  strokes.forEach(stroke => stroke.classList.add("delete-box-selected"));
+}
+
+function updateDeleteBoxPreview(clientX, clientY) {
+  const preview = state.deleteBoxPreview;
+  if (!preview) return;
+  const endPoint = toGraphPoint({ clientX, clientY });
+  const bounds = deleteBoxBounds(preview.startPoint, endPoint);
+  setDeleteBoxRect(preview.rect, bounds);
+  const items = collectDeleteBoxItems(bounds);
+  preview.bounds = bounds;
+  preview.nodeIds = items.nodeIds;
+  preview.strokes = items.strokes;
+  applyDeleteBoxHighlight(items.nodeIds, items.strokes);
+}
+
+function clearDeleteBoxSelection() {
+  const selection = state.deleteBoxSelection;
+  if (!selection) return false;
+  selection.rect?.remove();
+  clearDeleteBoxHighlight();
+  state.deleteBoxSelection = null;
+  return true;
+}
+
+function cancelDeleteBoxPreview() {
+  const preview = state.deleteBoxPreview;
+  if (!preview) return false;
+  preview.rect?.remove();
+  clearDeleteBoxHighlight();
+  state.deleteBoxPreview = null;
+  return true;
+}
+
+function commitDeleteBoxPreview() {
+  const preview = state.deleteBoxPreview;
+  if (!preview) return false;
+  state.deleteBoxPreview = null;
+  if (!preview.nodeIds.size && !preview.strokes.length) {
+    preview.rect?.remove();
+    clearDeleteBoxHighlight();
+    elements.selection.textContent = "选中区域内没有节点或笔迹";
+    return false;
+  }
+  state.deleteBoxSelection = preview;
+  elements.selection.textContent = `已选中 ${preview.nodeIds.size} 个节点、${preview.strokes.length} 条笔迹 · 再次点击选中区域一次性删除`;
+  return true;
+}
+
+function deleteDeleteBoxSelection() {
+  const selection = state.deleteBoxSelection;
+  if (!selection) return false;
+  const nodeIds = new Set(selection.nodeIds);
+  const strokes = selection.strokes.filter(stroke => stroke.isConnected);
+  clearDeleteBoxSelection();
+  if (!nodeIds.size && !strokes.length) {
+    elements.selection.textContent = "选中区域内没有可删除的内容";
+    return false;
+  }
+  pushUndoSnapshot();
+  if (nodeIds.size && state.graph) {
+    state.graph.nodes = state.graph.nodes.filter(node => !nodeIds.has(node.id));
+    state.graph.edges = state.graph.edges.filter(edge => !nodeIds.has(edge.source) && !nodeIds.has(edge.target));
+    nodeIds.forEach(nodeId => {
+      state.boxSelectedNodeIds.delete(nodeId);
+      if (state.selectedNode === nodeId) state.selectedNode = null;
+      if (state.mobileAnimatedSelectedNodeId === nodeId) state.mobileAnimatedSelectedNodeId = null;
+    });
+  }
+  if (strokes.length) {
+    state.lassoSelectedStrokes = state.lassoSelectedStrokes.filter(stroke => !strokes.includes(stroke));
+    strokes.forEach(stroke => stroke.remove());
+    invalidateDrawingMarkup();
+    updateLassoSelectionOverlay();
+  }
+  const parts = [];
+  if (nodeIds.size) parts.push(`${nodeIds.size} 个节点`);
+  if (strokes.length) parts.push(`${strokes.length} 条笔迹`);
+  if (nodeIds.size) {
+    commitGraphEdit(`已删除选中区域的 ${parts.join("、")}`);
+  } else {
+    elements.selection.textContent = `已删除选中区域的 ${parts.join("、")} · 可撤销`;
+    updateEmptyState();
+  }
+  return true;
+}
+
 function beginDeleteGesture(event, target) {
   finishDeleteGesture(false);
-  if (target.nodeId) {
-    const node = state.graph?.nodes.find(candidate => candidate.id === target.nodeId);
-    if (node) {
-      const point = toGraphPoint(event);
-      target.pointerOffsetX = point.x - node.x;
-      target.pointerOffsetY = point.y - node.y;
-    }
-  }
   state.deleteHoldStart = { x: event.clientX, y: event.clientY };
   state.deleteCurrentPoint = { ...state.deleteHoldStart };
   state.deleteGestureTarget = target;
@@ -3592,37 +4054,28 @@ function beginDeleteGesture(event, target) {
   state.deleteGestureMoved = false;
   state.deletedStrokeCount = 0;
   elements.canvasWrap.setPointerCapture(event.pointerId);
-  elements.selection.textContent = target.nodeId
-    ? "短按删除节点，长按后可移动节点…"
-    : "长按后拖动可批量删除笔迹…";
+  const hasTarget = Boolean(target.nodeId || target.stroke || target.canvasObject || Number.isInteger(target.edgeIndex));
+  elements.selection.textContent = hasTarget
+    ? "短按删除该对象 · 长按后拖动可框选节点与笔迹"
+    : "长按后拖动可框选节点与笔迹";
   state.deleteHoldTimer = window.setTimeout(() => {
     state.deleteHoldTimer = null;
-    if (target.nodeId) {
-      const node = state.graph?.nodes.find(candidate => candidate.id === target.nodeId);
-      const nodeElement = elements.nodes.querySelector(`[data-node-id="${CSS.escape(target.nodeId)}"]`);
-      if (!node || !nodeElement) return;
-      state.deleteGestureMoved = true;
-      state.draggingNode = node;
-      state.draggingNodeElement = nodeElement;
-      state.pendingDragSnapshot = state.deleteGestureSnapshot;
-      state.dragOrigin = { x: node.x, y: node.y };
-      target.nodeMoveActive = true;
-      nodeElement.classList.add("long-press-moving");
-      const current = state.deleteCurrentPoint || state.deleteHoldStart;
-      const point = toGraphPoint({ clientX: current.x, clientY: current.y });
-      node.x = point.x - (target.pointerOffsetX || 0);
-      node.y = point.y - (target.pointerOffsetY || 0);
-      nodeElement.setAttribute("transform", `translate(${point.x} ${point.y})`);
-      updateAllEdges();
-      elements.selection.textContent = `正在移动节点 ${nodeLabelOf(target.nodeId)}`;
-      return;
-    }
     state.deleteGestureActive = true;
-    state.deleteSweepLast = { ...state.deleteHoldStart };
-    elements.canvasWrap.classList.add("stroke-sweep-active");
+    state.deleteSweepLast = null;
+    const startPoint = toGraphPoint({ clientX: state.deleteHoldStart.x, clientY: state.deleteHoldStart.y });
+    const rect = svgElement("rect", { class: "delete-box-rect" });
+    elements.viewport.append(rect);
+    state.deleteBoxPreview = {
+      rect,
+      startPoint,
+      bounds: deleteBoxBounds(startPoint, startPoint),
+      nodeIds: new Set(),
+      strokes: []
+    };
     const current = state.deleteCurrentPoint || state.deleteHoldStart;
-    eraseStrokesAlong(current.x, current.y);
-    elements.selection.textContent = "笔迹清扫中：拖动经过笔画即可整笔删除";
+    updateDeleteBoxPreview(current.x, current.y);
+    elements.canvasWrap.classList.add("delete-box-selecting");
+    elements.selection.textContent = "拖动框选要删除的节点和笔迹，松开完成选择";
   }, 420);
 }
 
@@ -3698,9 +4151,8 @@ function finishDeleteGesture(allowShortClick) {
   const wasActive = state.deleteGestureActive;
   const target = state.deleteGestureTarget;
   const moved = state.deleteGestureMoved;
-  const deletedCount = state.deletedStrokeCount;
   const snapshot = state.deleteGestureSnapshot;
-  elements.canvasWrap.classList.remove("stroke-sweep-active");
+  elements.canvasWrap.classList.remove("stroke-sweep-active", "delete-box-selecting");
   state.deleteHoldTimer = null;
   state.deleteHoldStart = null;
   state.deleteCurrentPoint = null;
@@ -3712,9 +4164,11 @@ function finishDeleteGesture(allowShortClick) {
   state.deleteSweepLast = null;
 
   if (wasActive) {
-    elements.selection.textContent = deletedCount ? `本次共删除 ${deletedCount} 条笔迹` : "清扫路径上没有笔迹";
+    if (allowShortClick) commitDeleteBoxPreview();
+    else cancelDeleteBoxPreview();
     return;
   }
+  cancelDeleteBoxPreview();
   if (!allowShortClick || moved || !target) return;
   if (target.stroke) deleteCanvasStroke(target.stroke, snapshot);
   else if (target.canvasObject) deleteCanvasObject(target.canvasObject);
@@ -4034,7 +4488,10 @@ function saveSettings() {
     randomType: elements.randomType.value,
     canvasTool: elements.canvasTool.value,
     brushColor: elements.brushColor.value,
+    brushWidth: elements.brushWidth.value,
+    canvasTextSize: elements.textSize.value,
     toolColors: { ...state.toolColors },
+    savedColors: [...state.savedColors],
     tableCellWidth: elements.tableCellWidth.value,
     tableCellHeight: elements.tableCellHeight.value,
     tableFontSize: elements.tableFontSize.value,
@@ -4068,7 +4525,7 @@ function restoreSettings() {
     elements.randomType.value = "graph";
     if (["multi", "binary"].includes(settings.nextTreeKind)) state.nextTreeKind = settings.nextTreeKind;
     if (isMobile && elements.mobilePenOnly) elements.mobilePenOnly.checked = settings.mobilePenOnly !== false;
-    if (["brush", "line", "arrow", "text", "table"].includes(settings.canvasTool)) elements.canvasTool.value = settings.canvasTool;
+    if (["brush", "line", "arrow", "text"].includes(settings.canvasTool)) elements.canvasTool.value = settings.canvasTool;
     if (settings.toolColors && typeof settings.toolColors === "object") {
       ["brush", "line", "arrow", "text"].forEach(tool => {
         if (/^#[0-9a-f]{6}$/i.test(settings.toolColors[tool] || "")) {
@@ -4078,10 +4535,15 @@ function restoreSettings() {
     } else if (/^#[0-9a-f]{6}$/i.test(settings.brushColor || "")) {
       state.toolColors[activeToolColorKey()] = settings.brushColor.toLowerCase();
     }
+    const savedSource = Array.isArray(settings.savedColors) ? settings.savedColors : Object.values(state.toolColors);
+    state.savedColors = collectSavedColors([...savedSource, ...Object.values(state.toolColors)]);
     if (settings.tableCellWidth !== undefined) elements.tableCellWidth.value = settings.tableCellWidth;
     if (settings.tableCellHeight !== undefined) elements.tableCellHeight.value = settings.tableCellHeight;
     if (settings.tableFontSize !== undefined) elements.tableFontSize.value = settings.tableFontSize;
+    if (settings.brushWidth !== undefined) elements.brushWidth.value = String(clampBrushWidth(settings.brushWidth));
+    if (settings.canvasTextSize !== undefined) elements.textSize.value = String(clampCanvasTextSize(settings.canvasTextSize));
   }
+  renderSavedColors();
   const collapsed = settings ? Boolean(settings.sidebarCollapsed) : compact;
   elements.appShell.classList.toggle("sidebar-collapsed", collapsed);
   elements.sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
@@ -4262,6 +4724,12 @@ elements.canvasWrap.addEventListener("pointerdown", event => {
   if (state.mode === "delete") {
     if (event.button === 0) {
       event.preventDefault();
+      const point = toGraphPoint(event);
+      if (state.deleteBoxSelection && pointInDeleteBox(point, state.deleteBoxSelection.bounds)) {
+        deleteDeleteBoxSelection();
+        return;
+      }
+      clearDeleteBoxSelection();
       beginDeleteGesture(event, {
         stroke: canvasStroke,
         canvasObject,
@@ -4471,10 +4939,10 @@ elements.canvasWrap.addEventListener("pointermove", event => {
       : event.pointerType === "pen" ? 9 : 2;
     if (state.deleteGestureActive) {
       state.deleteGestureMoved = state.deleteGestureMoved || movement > deleteMoveThreshold;
-      eraseStrokesAlong(event.clientX, event.clientY);
+      updateDeleteBoxPreview(event.clientX, event.clientY);
     } else if (movement > deleteMoveThreshold) {
       state.deleteGestureMoved = true;
-      elements.selection.textContent = "继续按住，进入清扫后将删除经过的整条笔迹";
+      elements.selection.textContent = "继续按住，静止片刻后可拖动框选节点和笔迹";
     }
   } else if (state.painting) {
     continueCanvasAction(event);
@@ -4630,7 +5098,7 @@ function endPointer(event) {
   state.draggingNode = null; state.draggingNodeElement = null; state.draggingNodeGroup = null; state.panning = false; state.panningPointerId = null; state.pointerStart = null;
   state.draggingCanvasObject = null; state.canvasObjectDragOrigin = null; state.pendingCanvasObjectSnapshot = null;
   state.canvasObjectEditTarget = null; state.canvasObjectDragStarted = false;
-  state.painting = false; state.currentStroke = null; state.currentStrokePath = "";
+  state.painting = false; state.currentStroke = null; state.currentStrokePath = ""; state.brushPoints = null;
   state.drawingStart = null; state.drawingMoved = false;
   state.tablePreview = null;
   state.pendingBrushSnapshot = null; state.pendingDragSnapshot = null; state.dragOrigin = null;
@@ -4746,11 +5214,12 @@ document.querySelector(".collapsed-shortcuts").addEventListener("click", event =
     updateCanvasToolUI();
   } else if (action === "organize") organizeLayout();
   else if (action === "escape") {
-    if (!elements.edgeWeightDialog.open && !elements.nodeIdDialog.open
-      && cancelMobileNodeSelection()) return;
     if (elements.edgeWeightDialog.open) elements.edgeWeightDialog.close();
+    if (elements.nodeIdDialog.open) elements.nodeIdDialog.close();
     document.activeElement?.blur?.();
+    const clearedSelection = clearTouchSelection(false);
     setMode("touch");
+    elements.selection.textContent = clearedSelection ? "已取消所有节点和边的选择" : "已退出编辑，切换到触摸模式";
   } else if (action === "undo") undoLastOperation();
   else if (action === "redo") redoLastOperation();
 });
@@ -4761,6 +5230,10 @@ elements.themeToggle.addEventListener("click", () => {
 });
 elements.canvasTool.addEventListener("change", () => {
   elements.colorPalette.classList.remove("open");
+  if (elements.canvasTool.value !== "text") {
+    state.activeTextEditor = null;
+    state.textSizeEditSnapshot = null;
+  }
   updateCanvasToolUI();
   saveSettings();
 });
@@ -4775,8 +5248,25 @@ elements.colorSwatches.forEach(swatch => swatch.addEventListener("click", event 
 }));
 elements.brushColor.addEventListener("input", () => setActiveToolColor(elements.brushColor.value, false));
 elements.brushColor.addEventListener("change", () => {
-  setActiveToolColor(elements.brushColor.value);
+  const color = elements.brushColor.value;
+  setActiveToolColor(color, false);
+  rememberSavedColor(color, false);
+  saveSettings();
   elements.colorPalette.classList.remove("open");
+});
+elements.brushWidth.addEventListener("input", () => syncBrushWidthUI(false));
+elements.brushWidth.addEventListener("change", () => syncBrushWidthUI(true));
+elements.textSize.addEventListener("input", () => {
+  syncTextSizeUI(false);
+  applyTextSizeToActiveEditor();
+});
+elements.textSize.addEventListener("change", () => {
+  syncTextSizeUI(true);
+  applyTextSizeToActiveEditor();
+  if (state.textSizeEditSnapshot) {
+    pushUndoSnapshot(state.textSizeEditSnapshot);
+    state.textSizeEditSnapshot = null;
+  }
 });
 document.addEventListener("pointerdown", event => {
   if (!event.target.closest("#colorPalette")) elements.colorPalette.classList.remove("open");
@@ -4784,7 +5274,10 @@ document.addEventListener("pointerdown", event => {
 elements.drawing.addEventListener("focusin", event => {
   const editable = event.target.closest?.(".canvas-text-editor, .canvas-table-editor td");
   if (!editable) return;
-  if (editable.classList.contains("canvas-text-editor")) resizeCanvasTextEditor(editable);
+  if (editable.classList.contains("canvas-text-editor")) {
+    state.activeTextEditor = editable;
+    resizeCanvasTextEditor(editable);
+  }
   const isPendingText = editable.classList.contains("canvas-text-editor") &&
     editable.closest(".canvas-editable-object") === state.pendingTextObject;
   const isPendingTable = editable.closest(".canvas-editable-object") === state.pendingTableObject;
@@ -4917,13 +5410,12 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape") {
     event.preventDefault();
     finishStylusPageDelete(null, false);
-    if (!elements.edgeWeightDialog.open && !elements.nodeIdDialog.open && !editingText
-      && cancelMobileNodeSelection()) return;
     if (elements.edgeWeightDialog.open) elements.edgeWeightDialog.close();
     if (elements.nodeIdDialog.open) elements.nodeIdDialog.close();
     document.activeElement?.blur?.();
+    const clearedSelection = clearTouchSelection(false);
     setMode("touch");
-    elements.selection.textContent = "已退出编辑，切换到触摸模式";
+    elements.selection.textContent = clearedSelection ? "已取消所有节点和边的选择" : "已退出编辑，切换到触摸模式";
     return;
   }
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && fillSelectedTableCells()) {
@@ -4990,7 +5482,8 @@ document.addEventListener("keydown", event => {
     organizeLayout();
     return;
   }
-  const toolShortcuts = { b: "brush", l: "line", a: "arrow", t: "text", g: "table" };
+  // 表格绘制暂时关闭（底层实现保留）；恢复时把 g: "table" 加回此映射，并还原 HTML 中的表格选项、快捷按钮与设置面板。
+  const toolShortcuts = { b: "brush", l: "line", a: "arrow", t: "text" };
   if (toolShortcuts[key]) {
     event.preventDefault();
     elements.canvasTool.value = toolShortcuts[key];
@@ -5008,6 +5501,8 @@ function isTypingTarget(target) {
 }
 
 restoreSettings();
+syncBrushWidthUI(false);
+syncTextSizeUI(false);
 applyTheme(initialTheme(), false);
 syncMobilePenOnlyUI(false);
 window.addEventListener("blur", () => {
