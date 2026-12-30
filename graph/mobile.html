@@ -1210,6 +1210,7 @@ const state = {
   pointerStart: null,
   selectedNode: null,
   nodeRelabelInput: null,
+  nodeSelectionClick: null,
   editingEdgeIndex: null,
   editingNodeId: null,
   nextTreeKind: "multi",
@@ -1870,6 +1871,7 @@ function commitContentEditSession(keepOpen = false) {
 function cancelPointerInteraction(revert = true) {
   cancelLassoPointerInteraction(revert);
   clearDeleteBoxSelection();
+  state.nodeSelectionClick = null;
   state.edgeSelectionPending = null;
   state.mobileNodeSelectionPending = null;
   if (state.drawNodeHold) {
@@ -2485,6 +2487,206 @@ function restoreGraphCenter(graph, center) {
   });
 }
 
+function segmentLayoutRelation(ax, ay, bx, by, cx, cy, dx, dy) {
+  const rx = bx - ax, ry = by - ay;
+  const sx = dx - cx, sy = dy - cy;
+  const denominator = rx * sy - ry * sx;
+  const qx = cx - ax, qy = cy - ay;
+  if (Math.abs(denominator) > 1e-6) {
+    const t = (qx * sy - qy * sx) / denominator;
+    const u = (qx * ry - qy * rx) / denominator;
+    return {
+      overlap: 0,
+      crossing: t > 1e-4 && t < 1 - 1e-4 && u > 1e-4 && u < 1 - 1e-4
+    };
+  }
+  const length = Math.hypot(rx, ry) || 1;
+  if (Math.abs(qx * ry - qy * rx) / length > .75) return { overlap: 0, crossing: false };
+  const ux = rx / length, uy = ry / length;
+  const startSecond = qx * ux + qy * uy;
+  const endSecond = (dx - ax) * ux + (dy - ay) * uy;
+  const low = Math.max(0, Math.min(startSecond, endSecond));
+  const high = Math.min(length, Math.max(startSecond, endSecond));
+  const overlap = Math.max(0, high - low);
+  return { overlap: overlap > .75 ? overlap : 0, crossing: false };
+}
+
+function pointToLayoutSegmentDistance(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared < .001) return Math.hypot(px - x1, py - y1);
+  const projection = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lengthSquared));
+  return Math.hypot(px - (x1 + dx * projection), py - (y1 + dy * projection));
+}
+
+function buildLatticeSegments(graph, positions) {
+  const segments = [];
+  graph.edges.forEach(edge => {
+    if (edge.source === edge.target) return;
+    const source = positions.get(edge.source), target = positions.get(edge.target);
+    if (!source || !target) return;
+    segments.push({
+      source: edge.source, target: edge.target,
+      x1: source.x, y1: source.y, x2: target.x, y2: target.y
+    });
+  });
+  return segments;
+}
+
+function sameLayoutEdgePair(first, second) {
+  return (first.source === second.source && first.target === second.target)
+    || (first.source === second.target && first.target === second.source);
+}
+
+function evaluateLatticeLayoutCost(graph, positions, edgeLength) {
+  const segments = buildLatticeSegments(graph, positions);
+  let overlapLength = 0;
+  let crossings = 0;
+  for (let firstIndex = 0; firstIndex < segments.length; firstIndex++) {
+    const first = segments[firstIndex];
+    for (let secondIndex = firstIndex + 1; secondIndex < segments.length; secondIndex++) {
+      const second = segments[secondIndex];
+      if (sameLayoutEdgePair(first, second)) continue;
+      const relation = segmentLayoutRelation(
+        first.x1, first.y1, first.x2, first.y2,
+        second.x1, second.y1, second.x2, second.y2
+      );
+      overlapLength += relation.overlap;
+      if (relation.crossing) crossings++;
+    }
+  }
+  let throughNodes = 0;
+  graph.nodes.forEach(node => {
+    const point = positions.get(node.id);
+    if (!point) return;
+    const clearance = nodeRadius(node.label) + 5;
+    segments.forEach(segment => {
+      if (node.id === segment.source || node.id === segment.target) return;
+      if (pointToLayoutSegmentDistance(point.x, point.y, segment.x1, segment.y1, segment.x2, segment.y2) < clearance) {
+        throughNodes++;
+      }
+    });
+  });
+  let lengthExcess = 0;
+  segments.forEach(segment => {
+    const length = Math.hypot(segment.x2 - segment.x1, segment.y2 - segment.y1);
+    lengthExcess += Math.max(0, length / edgeLength - 1);
+  });
+  return {
+    overlapLength,
+    crossings,
+    throughNodes,
+    lengthExcess,
+    score: overlapLength * 140 + throughNodes * 110 + crossings * 28 + lengthExcess * 1.5
+  };
+}
+
+function collectLatticeRepairSwaps(graph, positions, assigned) {
+  const swaps = new Map();
+  const badNodes = new Set();
+  const addSwap = (firstId, secondId) => {
+    if (!firstId || !secondId || firstId === secondId) return;
+    const key = firstId < secondId ? `${firstId}\u0000${secondId}` : `${secondId}\u0000${firstId}`;
+    if (!swaps.has(key)) swaps.set(key, [firstId, secondId]);
+  };
+  const segments = buildLatticeSegments(graph, positions);
+  for (let firstIndex = 0; firstIndex < segments.length; firstIndex++) {
+    const first = segments[firstIndex];
+    for (let secondIndex = firstIndex + 1; secondIndex < segments.length; secondIndex++) {
+      const second = segments[secondIndex];
+      if (sameLayoutEdgePair(first, second)) continue;
+      const relation = segmentLayoutRelation(
+        first.x1, first.y1, first.x2, first.y2,
+        second.x1, second.y1, second.x2, second.y2
+      );
+      if (relation.overlap > 0 || relation.crossing) {
+        badNodes.add(first.source);
+        badNodes.add(first.target);
+        badNodes.add(second.source);
+        badNodes.add(second.target);
+        addSwap(first.source, second.source);
+        addSwap(first.source, second.target);
+        addSwap(first.target, second.source);
+        addSwap(first.target, second.target);
+      }
+    }
+  }
+  graph.nodes.forEach(node => {
+    const point = positions.get(node.id);
+    if (!point) return;
+    const clearance = nodeRadius(node.label) + 5;
+    segments.forEach(segment => {
+      if (node.id === segment.source || node.id === segment.target) return;
+      if (pointToLayoutSegmentDistance(point.x, point.y, segment.x1, segment.y1, segment.x2, segment.y2) < clearance) {
+        badNodes.add(node.id);
+        badNodes.add(segment.source);
+        badNodes.add(segment.target);
+        addSwap(node.id, segment.source);
+        addSwap(node.id, segment.target);
+      }
+    });
+  });
+  // 局部交换卡住时，允许问题节点与附近节点（小图可与任意节点）互换位置以跳出局部最优。
+  badNodes.forEach(nodeId => {
+    const cell = assigned?.get(nodeId);
+    graph.nodes.forEach(other => {
+      if (other.id === nodeId) return;
+      if (graph.nodes.length > 20 && cell && assigned?.has(other.id)) {
+        const otherCell = assigned.get(other.id);
+        const dq = otherCell.q - cell.q, dr = otherCell.r - cell.r;
+        if (Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)) > 2) return;
+      }
+      addSwap(nodeId, other.id);
+    });
+  });
+  return [...swaps.values()];
+}
+
+function optimizeGraphLatticeLayout(graph, assigned, edgeLength) {
+  const positions = new Map();
+  const refreshPosition = id => {
+    const cell = assigned.get(id);
+    if (!cell) return;
+    positions.set(id, latticePoint(cell.q, cell.r, edgeLength));
+  };
+  graph.nodes.forEach(node => refreshPosition(node.id));
+  let current = evaluateLatticeLayoutCost(graph, positions, edgeLength);
+  if (current.score < .5 || graph.nodes.length < 3) return current;
+  const maxIterations = graph.nodes.length <= 20 ? 80 : graph.nodes.length <= 50 ? 45 : 24;
+  const maxCandidates = graph.nodes.length <= 20 ? 240 : graph.nodes.length <= 50 ? 150 : 70;
+  for (let iteration = 0; iteration < maxIterations; iteration++) {
+    let candidates = collectLatticeRepairSwaps(graph, positions, assigned);
+    if (!candidates.length) break;
+    if (candidates.length > maxCandidates) candidates = candidates.slice(0, maxCandidates);
+    let best = null;
+    for (const [firstId, secondId] of candidates) {
+      const firstCell = assigned.get(firstId), secondCell = assigned.get(secondId);
+      if (!firstCell || !secondCell) continue;
+      const oldFirst = positions.get(firstId), oldSecond = positions.get(secondId);
+      assigned.set(firstId, secondCell);
+      assigned.set(secondId, firstCell);
+      refreshPosition(firstId);
+      refreshPosition(secondId);
+      const next = evaluateLatticeLayoutCost(graph, positions, edgeLength);
+      if (!best || next.score < best.cost.score - 1e-6) {
+        best = { firstId, secondId, cost: next };
+      }
+      assigned.set(firstId, firstCell);
+      assigned.set(secondId, secondCell);
+      positions.set(firstId, oldFirst);
+      positions.set(secondId, oldSecond);
+    }
+    if (!best || best.cost.score >= current.score - 1e-6) break;
+    const firstCell = assigned.get(best.firstId), secondCell = assigned.get(best.secondId);
+    assigned.set(best.firstId, secondCell);
+    assigned.set(best.secondId, firstCell);
+    refreshPosition(best.firstId);
+    refreshPosition(best.secondId);
+    current = best.cost;
+  }
+  return current;
+}
+
 function axialDistance(a, b) {
   const dq = a.q - b.q, dr = a.r - b.r;
   return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr));
@@ -2600,6 +2802,7 @@ function organizeGraphOnLattice(graph) {
     unassigned.delete(nextId);
   }
 
+  optimizeGraphLatticeLayout(graph, assigned, edgeLength);
   graph.nodes.forEach(node => {
     const position = assigned.get(node.id);
     const point = latticePoint(position.q, position.r, edgeLength);
@@ -2847,8 +3050,8 @@ function setMode(mode) {
         : mode === "lasso"
           ? "圈选模式：自由圈住笔迹；拖动选框移动，Alt 拖动复制，Ctrl+C / Ctrl+V 复制粘贴"
         : document.body.dataset.mobileStandalone === "true"
-          ? "触摸模式：单击节点或边可多选，重复单击取消"
-          : "触摸模式：单击边可多选，Ctrl/Command + 单击节点多选";
+          ? "触摸模式：单击节点或边可多选，再次单击已选对象可取消，双击节点选中连通块或子树"
+          : "触摸模式：单击边可多选，Ctrl/Command + 单击节点多选，再次单击已选对象可取消";
   if (mobilePenOnlyEnabled()) {
     elements.selection.textContent += " · 触控笔操作，手指仅导航";
   }
@@ -3097,6 +3300,7 @@ function toggleNodeBoxSelection(nodeId) {
   const newlySelected = !state.boxSelectedNodeIds.has(nodeId);
   if (!newlySelected) state.boxSelectedNodeIds.delete(nodeId);
   else state.boxSelectedNodeIds.add(nodeId);
+  if (!newlySelected) state.lastTouchNodeTap = null;
   if (document.body.dataset.mobileStandalone === "true") {
     if (newlySelected) state.mobileAnimatedSelectedNodeId = nodeId;
     else if (state.mobileAnimatedSelectedNodeId === nodeId) state.mobileAnimatedSelectedNodeId = null;
@@ -3105,6 +3309,29 @@ function toggleNodeBoxSelection(nodeId) {
   elements.selection.textContent = state.boxSelectedNodeIds.size
     ? `已多选 ${state.boxSelectedNodeIds.size} 个节点`
     : "已取消多选";
+}
+
+function cancelSelectedNodeOnClick(info) {
+  const nodeId = info.nodeId;
+  let changed = false;
+  state.lastTouchNodeTap = null;
+  if (info.wasBoxSelected && state.boxSelectedNodeIds.has(nodeId)) {
+    state.boxSelectedNodeIds.delete(nodeId);
+    if (state.mobileAnimatedSelectedNodeId === nodeId) state.mobileAnimatedSelectedNodeId = null;
+    applyBoxSelectionClasses(state.boxSelectedNodeIds);
+    changed = true;
+  }
+  if (info.wasSingleSelected) {
+    elements.nodes.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)?.classList.remove("selected");
+    if (state.selectedNode === nodeId) state.selectedNode = null;
+    changed = true;
+  }
+  state.nodeRelabelInput = null;
+  if (!changed) return;
+  const remaining = touchSelectionCounts();
+  elements.selection.textContent = remaining.nodes || remaining.edges
+    ? `已取消节点 ${nodeLabelOf(nodeId)} 的选择 · 仍保留 ${remaining.nodes} 个节点、${remaining.edges} 条边`
+    : "已取消节点选择";
 }
 
 function selectedNodeDragGroupFor(node) {
@@ -5285,7 +5512,7 @@ function latticePoint(q, r, edgeLength) {
 
 function buildFixedLengthRandomGraph(count, type, treeKind, edgeCount = null) {
   const uniformNodeRadius = Math.max(...Array.from({ length: count }, (_, index) => naturalNodeRadius(index + 1)));
-  // 在原有两个直径的基础上增加 30%，同时仍保持所有生成边严格等长。
+  // 沿用三角晶格间距作为节点避让的参考尺度；最终位置会叠加随机旋转、镜像与抖动。
   const generatedEdgeLength = uniformNodeRadius * 2 * GENERATED_EDGE_DIAMETER_MULTIPLIER;
   const placements = [];
   const occupied = new Map();
@@ -5313,62 +5540,82 @@ function buildFixedLengthRandomGraph(count, type, treeKind, edgeCount = null) {
     });
     return true;
   };
+  const addRandomDirectionPair = (firstIndex, secondIndex) => {
+    if (type === "dag") return addEdge(Math.min(firstIndex, secondIndex), Math.max(firstIndex, secondIndex));
+    if (type === "graph" && Math.random() < .5) return addEdge(secondIndex, firstIndex);
+    return addEdge(firstIndex, secondIndex);
+  };
+  const shuffleInPlace = items => {
+    for (let index = items.length - 1; index > 0; index--) {
+      const other = randomInteger(0, index);
+      [items[index], items[other]] = [items[other], items[index]];
+    }
+    return items;
+  };
   const findPlacement = maxChildren => {
     const candidates = [];
+    const frontier = [];
     placements.forEach((parent, parentIndex) => {
-      if (childCounts[parentIndex] >= maxChildren) return;
       TRIANGULAR_LATTICE_DIRECTIONS.forEach(([dq, dr]) => {
         const q = parent.q + dq, r = parent.r + dr;
         if (occupied.has(latticeKey(q, r))) return;
-        const point = latticePoint(q, r, generatedEdgeLength);
-        candidates.push({
-          parentIndex, q, r,
-          score: Math.hypot(point.x, point.y) + Math.random() * generatedEdgeLength * .32
-        });
+        frontier.push({ q, r });
+        if (childCounts[parentIndex] < maxChildren) candidates.push({ parentIndex, q, r });
       });
     });
-    candidates.sort((a, b) => a.score - b.score);
-    return candidates[randomInteger(0, Math.min(candidates.length, 8) - 1)];
+    if (!candidates.length) {
+      if (!frontier.length) return null;
+      const availableParents = placements.map((_, index) => index)
+        .filter(index => childCounts[index] < maxChildren);
+      if (!availableParents.length) return null;
+      const cell = frontier[randomInteger(0, frontier.length - 1)];
+      return {
+        parentIndex: availableParents[randomInteger(0, availableParents.length - 1)],
+        q: cell.q,
+        r: cell.r
+      };
+    }
+    // 不再偏向中心附近的位置，从全部可用生长点中等概率随机选取，拓扑与外形都更不规则。
+    return candidates[randomInteger(0, candidates.length - 1)];
   };
 
   place(0, 0);
-  if (type === "graph" || type === "dag") {
-    // 普通图保留三角环；DAG 的边统一从低序号指向高序号。
-    if (count >= 2) {
-      place(1, 0);
-      addEdge(0, 1);
-    }
-    if (count >= 3) {
-      place(0, 1);
-      addEdge(1, 2);
-      addEdge(2, 0);
-    }
-    for (let index = 3; index < count; index++) {
-      const candidate = findPlacement(5);
-      const nodeIndex = place(candidate.q, candidate.r);
-      addEdge(candidate.parentIndex, nodeIndex);
-      childCounts[candidate.parentIndex]++;
-    }
-    // 额外边只连接相邻网格点，因此新增环也不会破坏固定边长。
-    const adjacentPairs = [];
-    placements.forEach((placement, sourceIndex) => {
-      TRIANGULAR_LATTICE_DIRECTIONS.forEach(([dq, dr]) => {
-        const targetIndex = occupied.get(latticeKey(placement.q + dq, placement.r + dr));
-        if (targetIndex !== undefined && sourceIndex < targetIndex && !usedEdges.has(`${sourceIndex}-${targetIndex}`)) {
-          adjacentPairs.push([sourceIndex, targetIndex]);
-        }
-      });
-    });
-    adjacentPairs.sort(() => Math.random() - .5);
-    const desiredExtraEdges = Math.max(1, Math.floor(count * .4));
-    adjacentPairs.slice(0, desiredExtraEdges).forEach(([source, target]) => addEdge(source, target));
-  } else {
-    const maxChildren = treeKind === "binary" ? 2 : 4;
+  if (type === "tree") {
+    const maxChildren = treeKind === "binary" ? 2 : randomInteger(3, 5);
     for (let index = 1; index < count; index++) {
       const candidate = findPlacement(maxChildren);
+      if (!candidate) break;
       const nodeIndex = place(candidate.q, candidate.r);
       addEdge(candidate.parentIndex, nodeIndex);
       childCounts[candidate.parentIndex]++;
+    }
+  } else {
+    // 先随机生长一棵生成树（每个新节点随机挂到已有节点），保证连通性。
+    for (let index = 1; index < count; index++) {
+      const candidate = findPlacement(6);
+      if (!candidate) break;
+      const nodeIndex = place(candidate.q, candidate.r);
+      addRandomDirectionPair(candidate.parentIndex, nodeIndex);
+      childCounts[candidate.parentIndex]++;
+    }
+    if (edgeCount === null) {
+      // 从所有尚不存在的节点对中随机抽取额外边，数量本身也随机，形成更不规则的环与长边。
+      const remainingPairs = [];
+      for (let first = 0; first < count; first++) {
+        for (let second = first + 1; second < count; second++) {
+          if (!usedEdges.has(`${first}-${second}`)) remainingPairs.push([first, second]);
+        }
+      }
+      shuffleInPlace(remainingPairs);
+      const maxExtraEdges = Math.min(
+        remainingPairs.length,
+        Math.max(1, Math.floor(count * (.25 + Math.random() * .35)))
+      );
+      const extraEdges = maxExtraEdges > 0 ? randomInteger(1, maxExtraEdges) : 0;
+      for (let index = 0; index < extraEdges; index++) {
+        const [first, second] = remainingPairs[index];
+        addRandomDirectionPair(first, second);
+      }
     }
   }
 
@@ -5384,20 +5631,30 @@ function buildFixedLengthRandomGraph(count, type, treeKind, edgeCount = null) {
       const chosen = randomInteger(index, pairs.length - 1);
       [pairs[index], pairs[chosen]] = [pairs[chosen], pairs[index]];
       const [source, target] = pairs[index];
-      if (type === "graph" && Math.random() < .5) addEdge(target, source);
-      else addEdge(source, target);
+      addRandomDirectionPair(source, target);
     }
   }
 
-  const nodes = placements.map((placement, index) => ({
-    id: `n${Date.now().toString(36)}_${index + 1}`,
-    label: String(index + 1),
-    x: placement.x,
-    y: placement.y,
-    weight: String(randomInteger(1, 10)),
-    latticeQ: placement.q,
-    latticeR: placement.r
-  }));
+  // 每次生成都随机镜像、旋转整张图，并给每个节点叠加有界抖动，使边长与角度不再整齐划一。
+  // 保留 latticeQ/latticeR，点击「整理」时仍可回到规则网格。
+  const rotation = Math.random() * Math.PI * 2;
+  const rotationCos = Math.cos(rotation);
+  const rotationSin = Math.sin(rotation);
+  const mirrored = Math.random() < .5 ? -1 : 1;
+  const jitterRange = generatedEdgeLength * .16;
+  const nodes = placements.map((placement, index) => {
+    const baseX = placement.x * mirrored;
+    const baseY = placement.y;
+    return {
+      id: `n${Date.now().toString(36)}_${index + 1}`,
+      label: String(index + 1),
+      x: baseX * rotationCos - baseY * rotationSin + (Math.random() - .5) * 2 * jitterRange,
+      y: baseX * rotationSin + baseY * rotationCos + (Math.random() - .5) * 2 * jitterRange,
+      weight: String(randomInteger(1, 10)),
+      latticeQ: placement.q,
+      latticeR: placement.r
+    };
+  });
   const idByIndex = new Map(nodes.map((node, index) => [String(index + 1), node.id]));
   if (type === "tree" && treeKind === "binary") {
     const childrenByParent = new Map();
@@ -5460,9 +5717,7 @@ function generateRandomGraph() {
     saveSettings();
   } else {
     fitGraph();
-    elements.selection.textContent = edgeCount === null
-      ? `已生成${graphKindName} · 固定边长 ${edgeLength.toFixed(1)}`
-      : `已生成${graphKindName} · ${count} 个节点 · ${edgeCount} 条边`;
+    elements.selection.textContent = `已生成${graphKindName} · ${state.graph.nodes.length} 个节点 · ${state.graph.edges.length} 条边 · 随机拓扑与随机布局`;
     state.nextGraphKind = type === "dag" ? "graph" : "dag";
     saveSettings();
   }
@@ -5853,21 +6108,32 @@ elements.canvasWrap.addEventListener("pointerdown", event => {
       const previous = state.lastTouchNodeTap;
       if (previous?.nodeId === nodeId && now - previous.time <= 500) {
         state.lastTouchNodeTap = null;
+        state.nodeSelectionClick = null;
         selectComponentOfNode(nodeId);
         return;
       }
       state.lastTouchNodeTap = { nodeId, time: now };
     }
-    state.draggingNode = state.graph.nodes.find(n => n.id === nodeId);
+    const clickedNode = state.graph.nodes.find(n => n.id === nodeId);
+    if (!clickedNode) return;
+    const wasSingleSelected = state.mode === "touch"
+      && state.selectedNode === nodeId && nodeElement.classList.contains("selected");
+    const wasBoxSelected = state.mode === "touch" && state.boxSelectedNodeIds.has(nodeId);
+    state.nodeSelectionClick = wasSingleSelected || wasBoxSelected
+      ? { nodeId, wasSingleSelected, wasBoxSelected }
+      : null;
+    state.draggingNode = clickedNode;
     state.draggingNodeElement = nodeElement;
     state.pendingDragSnapshot = captureSnapshot();
     state.dragOrigin = { x: state.draggingNode.x, y: state.draggingNode.y };
     state.draggingNodeGroup = selectedNodeDragGroupFor(state.draggingNode);
-    document.querySelectorAll(".graph-node.selected").forEach(el => el.classList.remove("selected"));
-    nodeElement.classList.add("selected");
-    state.selectedNode = state.draggingNode.id;
+    if (!state.nodeSelectionClick) {
+      document.querySelectorAll(".graph-node.selected").forEach(el => el.classList.remove("selected"));
+      nodeElement.classList.add("selected");
+      state.selectedNode = state.draggingNode.id;
+      elements.selection.textContent = `已选择节点 ${nodeLabelOf(state.selectedNode)}`;
+    }
     state.nodeRelabelInput = null;
-    elements.selection.textContent = `已选择节点 ${nodeLabelOf(state.selectedNode)}`;
   } else {
     clearTextObjectSelection();
     beginCanvasSelectionHold(event);
@@ -6100,8 +6366,11 @@ function endPointer(event) {
           ? `已同时移动 ${movedNodeCount} 个所选节点`
           : `已移动节点 ${state.draggingNode.label}`;
       }
+    } else if (event?.type === "pointerup" && state.nodeSelectionClick) {
+      cancelSelectedNodeOnClick(state.nodeSelectionClick);
     }
   }
+  state.nodeSelectionClick = null;
   if (state.draggingCanvasObject && state.pendingCanvasObjectSnapshot && state.canvasObjectDragOrigin) {
     const finalX = Number(state.draggingCanvasObject.getAttribute("x")) || 0;
     const finalY = Number(state.draggingCanvasObject.getAttribute("y")) || 0;
