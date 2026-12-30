@@ -174,7 +174,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="17" r="2.5"/><circle cx="19" cy="7" r="2.5"/><path d="m7 15.5 10-7"/></svg>
             <span>绘制</span>
           </button>
-          <button data-mode="delete" type="button" aria-pressed="false" title="删除模式：删除节点或边 (X)">
+          <button data-mode="delete" type="button" aria-pressed="false" title="删除模式 (X)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 4v6m4-6v6"/></svg>
             <span>删除</span>
           </button>
@@ -187,6 +187,10 @@
             <span>圈选</span>
           </button>
           <div id="brushTools" class="brush-tools" aria-label="画笔工具">
+            <select id="deleteTool" aria-label="删除工具" title="选择删除工具">
+              <option value="select">选中删除</option>
+              <option value="eraser">橡皮擦</option>
+            </select>
             <select id="canvasTool" aria-label="画布绘图工具" title="选择绘图工具">
               <option value="brush">画笔 B</option>
               <option value="line">直线 L</option>

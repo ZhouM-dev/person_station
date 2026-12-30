@@ -188,6 +188,9 @@ kbd { padding: 1px 4px; border: 1px solid #344057; border-bottom-width: 2px; bor
 .brush-tools select, .brush-tools .color-palette { visibility: hidden; opacity: 0; pointer-events: none; }
 .brush-tools.active select, .brush-tools.active .color-palette { visibility: visible; opacity: 1; pointer-events: auto; }
 .brush-tools select { width: 53px; height: 23px; padding: 0 3px; border: 1px solid #344258; border-radius: 5px; outline: none; background: #111a2b; color: #aab7ca; font-size: 9px; }
+.brush-tools:not(.deleting) #deleteTool, .brush-tools.deleting #canvasTool, .brush-tools.deleting .color-palette { display: none; }
+.brush-tools.deleting #deleteTool { visibility: visible; opacity: 1; pointer-events: auto; width: 78px; }
+.canvas-wrap.mode-eraser, .canvas-wrap.mode-eraser * { cursor: crosshair; }
 .brush-tools select option { background: #111a2b; color: #d7e1f1; }
 .color-palette { position: relative; }
 .color-palette-toggle { display: grid; place-items: center; width: 23px; min-width: 23px; padding: 0 !important; }
