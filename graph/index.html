@@ -44,7 +44,6 @@
         <button type="button" data-quick-action="tool" data-value="line" title="直线"><kbd>L</kbd><small>直线</small></button>
         <button type="button" data-quick-action="tool" data-value="arrow" title="箭头"><kbd>A</kbd><small>箭头</small></button>
         <button type="button" data-quick-action="tool" data-value="text" title="文本"><kbd>T</kbd><small>文本</small></button>
-        <button type="button" data-quick-action="tool" data-value="table" title="表格"><kbd>G</kbd><small>表格</small></button>
         <i aria-hidden="true"></i>
         <button type="button" data-quick-action="undo" title="撤销"><kbd>Z</kbd><small>撤销</small></button>
         <button type="button" data-quick-action="redo" title="恢复"><kbd>Y</kbd><small>恢复</small></button>
@@ -100,6 +99,26 @@
           <input id="mobilePenOnlyInput" type="checkbox" checked>
           <span class="toggle" aria-hidden="true"></span>
         </label>
+        <div id="brushWidthRow" class="brush-width-row" hidden>
+          <div class="brush-width-heading">
+            <span>
+              <strong>画笔粗细</strong>
+              <small>仅影响之后新画的笔迹</small>
+            </span>
+            <output id="brushWidthValue" for="brushWidth">2.8px</output>
+          </div>
+          <input id="brushWidth" type="range" min="1" max="12" step="0.2" value="2.8" aria-label="画笔粗细（像素）">
+        </div>
+        <div id="textSizeRow" class="brush-width-row" hidden>
+          <div class="brush-width-heading">
+            <span>
+              <strong>文字大小</strong>
+              <small>新文字默认字号，编辑文字时调整即时生效</small>
+            </span>
+            <output id="textSizeValue" for="canvasTextSize">16px</output>
+          </div>
+          <input id="canvasTextSize" type="range" min="8" max="72" step="1" value="16" aria-label="文字大小（像素）">
+        </div>
         <div class="tree-tools">
           <div class="tree-tools-heading">
             <span>
@@ -126,10 +145,9 @@
           <span class="shortcut-wide"><kbd>Esc</kbd> 退出编辑并返回触摸模式</span>
           <span><kbd>B</kbd> 画笔</span><span><kbd>L</kbd> 直线</span>
           <span><kbd>A</kbd> 箭头</span><span><kbd>T</kbd> 文本</span>
-          <span><kbd>G</kbd> 表格</span><span><kbd>Ctrl Z</kbd> 撤销</span>
+          <span><kbd>Ctrl Z</kbd> 撤销</span>
           <span class="shortcut-wide"><kbd>Ctrl C / V</kbd> 复制 / 粘贴圈选笔迹</span>
           <span class="shortcut-wide mobile-only-option"><kbd>PgDn 按住</kbd> 触控笔临时删除，松开返回</span>
-          <span class="shortcut-wide"><kbd>Ctrl Enter</kbd> 表格递增 / 复制填充</span>
           <span><kbd>Ctrl Y</kbd> 恢复</span><span><kbd>Ctrl + 左键</kbd> 临时箭头</span>
         </div>
         <p>输入数据停止约 0.5 秒后自动绘制</p>
@@ -174,26 +192,29 @@
               <option value="line">直线 L</option>
               <option value="arrow">箭头 A</option>
               <option value="text">文本 T</option>
-              <option value="table">表格 G</option>
             </select>
             <div id="colorPalette" class="color-palette">
               <button id="colorPaletteToggle" class="color-palette-toggle" type="button" aria-label="选择当前工具颜色" title="选择当前工具颜色">
                 <span aria-hidden="true"></span>
               </button>
-              <div class="color-palette-panel" aria-label="六种基础颜色">
+              <div class="color-palette-panel" aria-label="颜色选择">
                 <button class="color-swatch" type="button" data-color="#ff5f7e" style="--swatch:#ff5f7e" aria-label="红色" title="红色"></button>
                 <button class="color-swatch" type="button" data-color="#2dd4ff" style="--swatch:#2dd4ff" aria-label="蓝色" title="蓝色"></button>
                 <button class="color-swatch" type="button" data-color="#ffd166" style="--swatch:#ffd166" aria-label="黄色" title="黄色"></button>
                 <button class="color-swatch" type="button" data-color="#67e8b7" style="--swatch:#67e8b7" aria-label="绿色" title="绿色"></button>
                 <button class="color-swatch" type="button" data-color="#a78bfa" style="--swatch:#a78bfa" aria-label="紫色" title="紫色"></button>
                 <button class="color-swatch" type="button" data-color="#ff9f43" style="--swatch:#ff9f43" aria-label="橙色" title="橙色"></button>
+                <div id="savedColors" class="saved-colors" hidden>
+                  <span class="saved-colors-label">我的颜色</span>
+                  <div id="savedColorList" class="saved-color-list" role="group" aria-label="我保存的颜色"></div>
+                </div>
                 <label class="more-color-button" title="展开更多颜色">更多
                   <input id="brushColor" type="color" value="#ff5f7e" aria-label="更多颜色">
                 </label>
               </div>
             </div>
             <button id="clearDrawingBtn" type="button" title="单击清除画布内容，双击清除全部" aria-label="单击清除画布内容，双击清除全部">清除</button>
-            <div id="tableSettings" class="table-settings">
+            <div id="tableSettings" class="table-settings" hidden>
               <label>单元格宽 <input id="tableCellWidth" type="number" value="80" min="40" max="240"></label>
               <label>单元格高 <input id="tableCellHeight" type="number" value="40" min="24" max="160"></label>
               <label style="grid-column: 1 / -1">字体大小 <input id="tableFontSize" type="number" value="12" min="8" max="40"></label>
